@@ -10,7 +10,7 @@ namespace ClickCircle
     /// PDF-XChange 的测量标注（如 PolyLineDimension）把标签按行写进 Contents，行之间用反斜杠
     /// 分隔，最后一行是测量值；渲染时标签行顺序与存储顺序相反、行之间用空格连接。例如
     /// <c>"EAD\300X200\\\n50.89 m "</c> 在图纸上显示为 <c>300X200 EAD</c>。
-    /// 没有反斜杠的标注（普通文字批注、早期用斜杠写的标签）按原顺序取文字。
+    /// 没有反斜杠的标签（如自由文本、早期用斜杠写的标签）按原顺序取文字。
     /// </summary>
     public static class AnnotationLabel
     {

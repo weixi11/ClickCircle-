@@ -9,7 +9,7 @@ namespace ClickCircle
 {
     /// <summary>
     /// 基于 GitHub 公共仓库的版本检查与更新包下载。
-    /// 只读公开数据，不携带任何凭据；下载完成后由外部批处理等编辑器退出再替换文件。
+    /// 只读公开数据，不携带任何凭据；下载完成后由独立进程等待编辑器退出再替换文件。
     /// </summary>
     public static class UpdateService
     {
@@ -20,6 +20,8 @@ namespace ClickCircle
 
         public static readonly string[] FileNames =
             { "ClickCircle.pvp", "ClickCircle.Core.dll", "PDFXEdit.dll" };
+        public const int EditorStillOpen = 2;
+        private const string HelperName = "apply-update.ps1";
 
         private static readonly Regex TagNamePattern =
             new Regex("\"name\"\\s*:\\s*\"([^\"]+)\"", RegexOptions.Compiled);
@@ -137,85 +139,117 @@ namespace ClickCircle
             return true;
         }
 
-        /// <summary>
-        /// 生成等待编辑器退出后替换文件的批处理。返回脚本完整路径。
-        /// 脚本先备份旧文件，替换失败会还原；替换成功后重启编辑器。
-        /// </summary>
+        /// <summary>生成等待编辑器正常退出、备份并替换文件的脚本。</summary>
         public static string CreateHelper(string stageDirectory, string pluginDirectory,
-            string editorPath, int processId)
+            string editorPath, int processId, DateTime processStartedUtc)
         {
-            string helperPath = stageDirectory.TrimEnd('\\') + ".cmd";
-            string backup = Path.Combine(stageDirectory, "backup");
+            string helperPath = Path.Combine(stageDirectory, HelperName);
             StringBuilder text = new StringBuilder();
-            text.AppendLine("@echo off");
-            text.AppendLine("setlocal");
-            text.AppendLine("set \"TARGET=" + pluginDirectory + "\"");
-            text.AppendLine("set \"STAGE=" + stageDirectory + "\"");
-            text.AppendLine("set \"BACK=" + backup + "\"");
-            text.AppendLine("set \"EXE=" + editorPath + "\"");
-            text.AppendLine("set \"PID=" + processId + "\"");
-            text.AppendLine("set \"LOG=%TEMP%\\ClickCircle-update.log\"");
-            text.AppendLine("for %%D in (\"%EXE%\") do set \"EXEDIR=%%~dpD\"");
-            text.AppendLine("echo [%DATE% %TIME%] helper start pid=%PID% >> \"%LOG%\" 2>&1");
-            text.AppendLine("set /a WAIT=0");
-            text.AppendLine(":wait");
-            text.AppendLine("tasklist /fi \"pid eq %PID%\" 2>nul | find \"%PID%\" >nul");
-            text.AppendLine("if errorlevel 1 goto replace");
-            text.AppendLine("set /a WAIT+=1");
-            text.AppendLine("if %WAIT% GEQ 15 goto force");
-            text.AppendLine("ping -n 2 127.0.0.1 >nul");
-            text.AppendLine("goto wait");
-            text.AppendLine(":force");
-            text.AppendLine("echo [%DATE% %TIME%] force stop pid=%PID% >> \"%LOG%\" 2>&1");
-            text.AppendLine("taskkill /pid %PID% /f >nul 2>&1");
-            text.AppendLine("ping -n 3 127.0.0.1 >nul");
-            text.AppendLine(":replace");
-            text.AppendLine("if not exist \"%BACK%\" mkdir \"%BACK%\" >nul 2>&1");
-            text.AppendLine("for %%F in (ClickCircle.pvp ClickCircle.Core.dll PDFXEdit.dll) do (");
-            text.AppendLine("    if exist \"%TARGET%\\%%F\" copy /y \"%TARGET%\\%%F\" \"%BACK%\\%%F\" >nul 2>&1");
-            text.AppendLine(")");
-            text.AppendLine("for %%F in (ClickCircle.pvp ClickCircle.Core.dll PDFXEdit.dll) do (");
-            text.AppendLine("    copy /y \"%STAGE%\\%%F\" \"%TARGET%\\%%F\" >nul 2>&1");
-            text.AppendLine("    if errorlevel 1 goto rollback");
-            text.AppendLine(")");
-            text.AppendLine("echo [%DATE% %TIME%] replaced >> \"%LOG%\" 2>&1");
-            text.AppendLine("if exist \"%EXE%\" start \"\" /d \"%EXEDIR%\" \"%EXE%\"");
-            text.AppendLine("rmdir /s /q \"%STAGE%\" >nul 2>&1");
-            text.AppendLine("del \"%~f0\" >nul 2>&1");
-            text.AppendLine("exit /b 0");
-            text.AppendLine(":rollback");
-            text.AppendLine("echo [%DATE% %TIME%] rollback >> \"%LOG%\" 2>&1");
-            text.AppendLine("for %%F in (ClickCircle.pvp ClickCircle.Core.dll PDFXEdit.dll) do (");
-            text.AppendLine("    if exist \"%BACK%\\%%F\" copy /y \"%BACK%\\%%F\" \"%TARGET%\\%%F\" >nul 2>&1");
-            text.AppendLine(")");
-            text.AppendLine("if exist \"%EXE%\" start \"\" /d \"%EXEDIR%\" \"%EXE%\"");
-            text.AppendLine("rmdir /s /q \"%STAGE%\" >nul 2>&1");
-            text.AppendLine("del \"%~f0\" >nul 2>&1");
-            text.AppendLine("exit /b 1");
-            // 批处理里含编辑器安装路径，必须用系统代码页（中文 Windows 为 GBK）；
-            // 用 ASCII 会把“桌面”这类目录写成问号，导致替换和重启全部失败。
-            File.WriteAllText(helperPath, text.ToString(), Encoding.Default);
+            text.AppendLine("param([ValidateRange(1,30000)][int] $WaitMilliseconds = 30000)");
+            text.AppendLine("$ErrorActionPreference = 'Stop'");
+            text.AppendLine("$target = " + PowerShellPath(pluginDirectory));
+            text.AppendLine("$exe = " + PowerShellPath(editorPath));
+            text.AppendLine("$editorId = " + processId);
+            text.AppendLine("$expectedStart = [long]" + processStartedUtc.Ticks);
+            text.AppendLine("$files = @('" + String.Join("','", FileNames) + "')");
+            text.AppendLine("$stillOpen = " + EditorStillOpen);
+            text.AppendLine(@"
+$stage = $PSScriptRoot
+$backup = [IO.Path]::Combine($stage, 'backup')
+$log = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'ClickCircle-update.log')
+$keepBackup = $false
+function Write-UpdateLog($message) {
+    try { [IO.File]::AppendAllText($log, (Get-Date -Format o) + ' ' + $message + [Environment]::NewLine) }
+    catch { }
+}
+function Copy-UpdateSet($from, $to) {
+    foreach ($file in $files) {
+        [IO.File]::Copy([IO.Path]::Combine($from, $file), [IO.Path]::Combine($to, $file), $true)
+    }
+}
+try {
+    $editor = $null
+    try { $editor = [Diagnostics.Process]::GetProcessById($editorId) }
+    catch [ArgumentException] { }
+    if ($null -ne $editor) {
+        try {
+            if (!$editor.HasExited) {
+                if ($editor.StartTime.ToUniversalTime().Ticks -ne $expectedStart -or
+                    !$editor.WaitForExit($WaitMilliseconds)) {
+                    Write-UpdateLog ('Update canceled: editor did not exit or PID changed: ' + $editorId)
+                    exit $stillOpen
+                }
+            }
+        } finally { $editor.Dispose() }
+    }
+
+    [IO.Directory]::CreateDirectory($backup) | Out-Null
+    Copy-UpdateSet $target $backup
+    try {
+        Copy-UpdateSet $stage $target
+    } catch {
+        Write-UpdateLog ('Replacing files failed: ' + $_.Exception.Message)
+        $keepBackup = $true
+        Copy-UpdateSet $backup $target
+        $keepBackup = $false
+        if ([IO.File]::Exists($exe)) { Start-Process -FilePath $exe -WorkingDirectory ([IO.Path]::GetDirectoryName($exe)) }
+        exit 1
+    }
+    if ([IO.File]::Exists($exe)) { Start-Process -FilePath $exe -WorkingDirectory ([IO.Path]::GetDirectoryName($exe)) }
+    Write-UpdateLog 'Replaced plugin files'
+    exit 0
+} catch {
+    Write-UpdateLog ('Update failed: ' + $_.Exception.Message + '; backup: ' + $backup)
+    exit 1
+} finally {
+    foreach ($file in $files) {
+        try { [IO.File]::Delete([IO.Path]::Combine($stage, $file)) } catch { }
+        if (!$keepBackup) {
+            try { [IO.File]::Delete([IO.Path]::Combine($backup, $file)) } catch { }
+        }
+    }
+    if (!$keepBackup) { try { [IO.Directory]::Delete($backup, $false) } catch { } }
+    try { [IO.File]::Delete($PSCommandPath) } catch { }
+    try { [IO.Directory]::Delete($stage, $false) } catch { }
+}");
+            File.WriteAllText(helperPath, text.ToString(), new UTF8Encoding(true));
             return helperPath;
         }
 
-        /// <summary>以隐藏窗口启动更新批处理。</summary>
-        public static bool StartHelper(string helperPath, out string error)
+        private static string PowerShellPath(string path)
         {
-            error = null;
-            try
+            var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(path));
+            return "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + encoded + "'))";
+        }
+
+        public static void DiscardDownload(string stageDirectory)
+        {
+            foreach (string file in FileNames)
             {
-                ProcessStartInfo info = new ProcessStartInfo("cmd.exe", "/c \"" + helperPath + "\"");
-                info.UseShellExecute = false;
-                info.CreateNoWindow = true;
-                info.WindowStyle = ProcessWindowStyle.Hidden;
-                Process.Start(info);
-                return true;
+                try { File.Delete(Path.Combine(stageDirectory, file)); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
-            catch (Exception exception)
-            {
-                error = exception.Message;
-                return false;
-            }
+            try { File.Delete(Path.Combine(stageDirectory, HelperName)); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            try { Directory.Delete(stageDirectory, false); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        /// <summary>以隐藏窗口启动更新脚本，调用方负责等待和释放进程。</summary>
+        public static Process StartHelper(string helperPath, int waitMilliseconds = 30000)
+        {
+            string powershell = Path.Combine(Environment.SystemDirectory,
+                @"WindowsPowerShell\v1.0\powershell.exe");
+            var info = new ProcessStartInfo(powershell,
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" +
+                helperPath + "\" -WaitMilliseconds " + waitMilliseconds);
+            info.UseShellExecute = false;
+            info.CreateNoWindow = true;
+            info.WindowStyle = ProcessWindowStyle.Hidden;
+            return Process.Start(info);
         }
 
         private static string GetText(string url, out string error)

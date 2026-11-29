@@ -35,6 +35,7 @@ namespace ClickCircle
         private bool applyingSettings;
         private bool updatingSeparator;
         private bool composingSubject;
+        private bool pickingSubjectReady;
         private string separator = "/";
         private string[] pickedFragments;
         private Panel mainPage;
@@ -166,7 +167,10 @@ namespace ClickCircle
             };
             subjectBox.TextChanged += delegate {
                 if (!composingSubject)
+                {
                     pickedFragments = null;
+                    pickingSubjectReady = true;
+                }
                 UpdateButtonState();
             };
             subjectBox.HandleCreated += delegate { SetCueBanner(subjectBox, "请输入或选择主题"); };
@@ -836,6 +840,11 @@ namespace ClickCircle
             get { return pickedFragments == null ? 0 : pickedFragments.Length; }
         }
 
+        public bool CanFinishPicking
+        {
+            get { return pickingSubjectReady && !String.IsNullOrWhiteSpace(Subject); }
+        }
+
         /// <summary>开始新一轮取字：主题文本保留，但下一次取字重新开始累积。</summary>
         public void ResetPickedFragments()
         {
@@ -931,6 +940,7 @@ namespace ClickCircle
         {
             if (pickedFragments == null)
                 return;
+            pickingSubjectReady = pickedFragments.Length != 0;
             composingSubject = true;
             try { subjectBox.Text = String.Join(separator, pickedFragments); }
             finally { composingSubject = false; }
@@ -1053,17 +1063,12 @@ namespace ClickCircle
         private void ApplyLockedSegments(int requested, bool fromUser)
         {
             int count = Math.Max(0, Math.Min(20, requested));
+            IList<string> available = pickedFragments != null
+                ? (IList<string>)pickedFragments : lockedFragments;
             lockedFragments = new List<string>();
-            if (count > 0 && pickedFragments != null && pickedFragments.Length > 0)
-            {
-                count = Math.Min(count, pickedFragments.Length);
-                for (int i = 0; i < count; ++i)
-                    lockedFragments.Add(pickedFragments[i]);
-            }
-            else
-            {
-                count = 0;
-            }
+            count = Math.Min(count, available.Count);
+            for (int i = 0; i < count; ++i)
+                lockedFragments.Add(available[i]);
             if (lockInput != null && (int)lockInput.Value != count)
             {
                 applyingSettings = true;
@@ -1114,6 +1119,7 @@ namespace ClickCircle
             pickedFragments = null;
             if (restartingPick)
                 Subject = String.Empty;
+            pickingSubjectReady = false;
         }
         /// <summary>取字成功后是否自动把当前主题复制到剪贴板（设置页开关，默认关）。</summary>
         public bool AutoCopyPicked

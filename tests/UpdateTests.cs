@@ -1,9 +1,9 @@
 using System;
+using System.Diagnostics;
 using System.IO;
-using System.Text;
 using ClickCircle;
 
-// 在线更新：版本比较、标签解析、更新批处理生成（不访问网络）。
+// 在线更新：版本比较、标签解析、隔离目录中的更新脚本执行（不访问网络）。
 internal static class UpdateTests
 {
     private static int checkedCases;
@@ -13,6 +13,74 @@ internal static class UpdateTests
         if (!condition)
             throw new Exception("Failed: " + description);
         ++checkedCases;
+    }
+
+    private static int RunHelper(string stage, string target, int pid, DateTime started)
+    {
+        string helper = UpdateService.CreateHelper(stage, target, Path.Combine(target, "missing-editor.exe"),
+            pid, started);
+        Expect(File.Exists(helper), "生成更新脚本");
+        using (Process process = UpdateService.StartHelper(helper, 300))
+        {
+            if (!process.WaitForExit(10000))
+                throw new TimeoutException("Update helper did not finish.");
+            return process.ExitCode;
+        }
+    }
+
+    private static void CheckUpdateFiles()
+    {
+        string root = Path.Combine(Path.GetTempPath(),
+            "ClickCircle-UpdateTest-" + Guid.NewGuid().ToString("N"));
+        string stage = Path.Combine(root, "下载 [stage]");
+        string target = Path.Combine(root, "安装 [target]'s");
+        Directory.CreateDirectory(target);
+        try
+        {
+            foreach (string file in UpdateService.FileNames)
+                File.WriteAllText(Path.Combine(target, file), "old");
+
+            Directory.CreateDirectory(stage);
+            foreach (string file in UpdateService.FileNames)
+                File.WriteAllText(Path.Combine(stage, file), "new");
+
+            using (Process current = Process.GetCurrentProcess())
+            {
+                DateTime started = current.StartTime.ToUniversalTime();
+                Expect(RunHelper(stage, target, current.Id, started) == UpdateService.EditorStillOpen,
+                    "编辑器仍开着时，更新超时退出");
+                Expect(!Directory.Exists(stage), "清理未使用的下载");
+                foreach (string file in UpdateService.FileNames)
+                    Expect(File.ReadAllText(Path.Combine(target, file)) == "old", "等待超时不替换 " + file);
+
+                Directory.CreateDirectory(stage);
+                Expect(RunHelper(stage, target, current.Id, started.AddDays(-1)) == UpdateService.EditorStillOpen,
+                    "进程 ID 被复用时取消更新");
+            }
+
+            Directory.CreateDirectory(stage);
+            File.WriteAllText(Path.Combine(stage, UpdateService.FileNames[0]), "partial");
+            Expect(RunHelper(stage, target, Int32.MaxValue, DateTime.MinValue) == 1,
+                "编辑器退出后，下载缺文件时触发回滚");
+            foreach (string file in UpdateService.FileNames)
+                Expect(File.ReadAllText(Path.Combine(target, file)) == "old", "回滚还原 " + file);
+
+            Directory.CreateDirectory(stage);
+            foreach (string file in UpdateService.FileNames)
+                File.WriteAllText(Path.Combine(stage, file), "new");
+            Expect(RunHelper(stage, target, Int32.MaxValue, DateTime.MinValue) == 0,
+                "编辑器退出后允许替换");
+            foreach (string file in UpdateService.FileNames)
+                Expect(File.ReadAllText(Path.Combine(target, file)) == "new", "正确替换 " + file);
+        }
+        finally
+        {
+            UpdateService.DiscardDownload(stage);
+            foreach (string file in UpdateService.FileNames)
+                File.Delete(Path.Combine(target, file));
+            Directory.Delete(target);
+            if (!Directory.Exists(stage)) Directory.Delete(root);
+        }
     }
 
     public static int Main()
@@ -48,46 +116,7 @@ internal static class UpdateTests
             Expect(UpdateService.ParseVersionFile("not-a-version") == null, "拒绝无效版本文件");
             Expect(UpdateService.ParseVersionFile("") == null, "空版本文件");
 
-            string stage = Path.Combine(Path.GetTempPath(),
-                "ClickCircle-UpdateTest-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(stage);
-            string helper = null;
-            try
-            {
-                helper = UpdateService.CreateHelper(stage, @"C:\PluginDir",
-                    @"C:\Editor\PDFXEdit.exe", 1234);
-                Expect(File.Exists(helper), "生成更新批处理");
-                string text = File.ReadAllText(helper);
-                Expect(text.Contains("set \"PID=1234\""), "批处理等待原进程退出");
-                Expect(text.Contains(@"C:\PluginDir"), "批处理目标目录");
-                Expect(text.Contains(@"C:\Editor\PDFXEdit.exe"), "批处理重启编辑器");
-                Expect(text.Contains("goto rollback"), "替换失败会回滚");
-                Expect(text.Contains("taskkill /pid %PID% /f"), "进程不退时强制结束");
-                Expect(text.Contains("ClickCircle-update.log"), "更新过程写入日志");
-                Expect(text.Contains("start \"\" /d \"%EXEDIR%\""), "重启时使用编辑器目录");
-                Expect(text.Contains("if exist \"%EXE%\" start"), "路径不存在时不会弹出错误框");
-
-                string chineseStage = Path.Combine(Path.GetTempPath(), "测试-" + Guid.NewGuid().ToString("N"));
-                string chineseHelper = UpdateService.CreateHelper(chineseStage,
-                    @"C:\测试目录\Plugins.x64", @"C:\测试目录\PDFXEdit.exe", 42);
-                try
-                {
-                    string chineseText = File.ReadAllText(chineseHelper, Encoding.Default);
-                    Expect(chineseText.Contains(@"C:\测试目录\PDFXEdit.exe"), "中文编辑器路径按系统代码页写入");
-                    Expect(chineseText.Contains(@"C:\测试目录\Plugins.x64"), "中文插件目录按系统代码页写入");
-                }
-                finally
-                {
-                    if (File.Exists(chineseHelper)) File.Delete(chineseHelper);
-                }
-                Expect(!text.Contains("%~dp0") || text.Contains("del \"%~f0\""), "结束时删除自身");
-                Expect(new FileInfo(helper).Length < 4096, "批处理体积很小");
-            }
-            finally
-            {
-                if (helper != null && File.Exists(helper)) File.Delete(helper);
-                if (Directory.Exists(stage)) Directory.Delete(stage, true);
-            }
+            CheckUpdateFiles();
 
             Console.WriteLine("Update: " + checkedCases + " cases passed.");
             return 0;

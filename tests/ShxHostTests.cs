@@ -65,7 +65,9 @@ namespace ClickCircleTests
             try
             {
                 var core = (IPXC_Inst)instance.GetExtension("PXC");
-                CheckFixture(core, Path.Combine(root, "tests", "ClickCircle_shx_selection.pdf"));
+                string fixture = Path.Combine(root, "tests", "ClickCircle_shx_selection.pdf");
+                CheckFixture(core, fixture);
+                CheckVisibleAnnotationLabels(core, fixture);
                 string drawing = Environment.GetEnvironmentVariable("CLICKCIRCLE_SHX_TEST_DRAWING");
                 if (!String.IsNullOrEmpty(drawing))
                     CheckDrawing(core, drawing);
@@ -77,6 +79,49 @@ namespace ClickCircleTests
             }
             catch (Exception exception) { report.AppendLine("FAIL " + exception); }
             File.WriteAllText(Path.Combine(root, "output", "shx-host-tests.txt"), report.ToString());
+        }
+
+        private void CheckVisibleAnnotationLabels(IPXC_Inst core, string path)
+        {
+            // Work on an in-memory instance of the fixture, with no save.
+            IPXC_Document document = core.OpenDocumentFromFile(path, null, null, 0, 0);
+            try
+            {
+                var cos = (IPXS_Inst)instance.GetExtension("PXS");
+                IPXC_Page page = document.Pages[0];
+                var rect = new PXC_Rect { left = 400, bottom = 160, right = 470, top = 185 };
+                var point = new PXC_Point { x = 425, y = 170 };
+                IPXC_Annotation square = page.InsertNewAnnot(cos.StrToAtom("Square"), ref rect, page.GetAnnotsCount());
+                IPXC_AnnotData squareData = square.Data;
+                squareData.Contents = "SQUARE-COMMENT";
+                squareData.Opacity = 1;
+                square.Data = squareData;
+                string text;
+                Expect(!TextPicker.TryGetWord(page, point, out text), "Visible square body is not its popup contents.");
+
+                IPXC_Annotation freeText = page.InsertNewAnnot(cos.StrToAtom("FreeText"), ref rect, page.GetAnnotsCount());
+                IPXC_AnnotData freeTextData = freeText.Data;
+                freeTextData.Contents = "VISIBLE-LABEL";
+                freeTextData.Opacity = 1;
+                freeText.Data = freeTextData;
+                Expect(TextPicker.TryGetWord(page, point, out text) && text == "VISIBLE-LABEL",
+                    "FreeText visibly displays its contents.");
+                freeTextData = freeText.Data;
+                freeTextData.Opacity = 0;
+                freeText.Data = freeTextData;
+                Expect(!TextPicker.TryGetWord(page, point, out text), "Transparent FreeText is skipped.");
+
+                IPXS_PDFVariant measurement = cos.NewVar_FromBuf(document.CosDocument,
+                    "<< /Type /Annot /Subtype /PolyLine /IT /PolyLineDimension " +
+                    "/Rect [400 160 470 185] /Vertices [400 170 470 170] /Contents (EAD\\\\300X200\\\\\\n50.89 m) " +
+                    "/Measure << /Type /Measure /Subtype /RL /R (1 in = 1 in) " +
+                    "/X [<< /U (in) /C 1 >>] /D [<< /U (in) /C 1 >>] >> >>", false);
+                page.InsertNewAnnotFromDict(measurement, ref rect, page.GetAnnotsCount());
+                Expect(TextPicker.TryGetWord(page, point, out text) && text == "300X200 EAD",
+                    "Measurement label stays selectable with the same word order, actual: " + text);
+                report.AppendLine("Annotation labels: ordinary comment skipped; visible FreeText and measurement passed.");
+            }
+            finally { document.Close(); }
         }
 
         private static tagRECT Device(PXC_Rect bounds, int rotation)

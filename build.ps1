@@ -2,7 +2,8 @@
 param(
     [string] $EditorDirectory = (Join-Path (Split-Path $PSScriptRoot -Parent) 'App\PDF-XChange\PDF Editor'),
     [string] $OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
-    [switch] $RunTests
+    [switch] $RunTests,
+    [switch] $SkipClipboardWrite
 )
 
 $ErrorActionPreference = 'Stop'
@@ -110,7 +111,11 @@ if ($RunTests) {
             /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll `
             (Join-Path $PSScriptRoot ('tests\' + $testName + '.cs'))
         if ($LASTEXITCODE -ne 0) { throw "Failed to compile $testName." }
-        & $selectionTestPath
+        if ($testName -eq 'PanelSizeTests' -and $SkipClipboardWrite) {
+            & $selectionTestPath --skip-clipboard-write
+        } else {
+            & $selectionTestPath
+        }
         if ($LASTEXITCODE -ne 0) { throw "$testName failed." }
     }
 }

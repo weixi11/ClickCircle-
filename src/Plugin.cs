@@ -230,7 +230,7 @@ namespace ClickCircle
         public string Name { get { return "取字连续圈注"; } }
         public string CopyrightInfo { get { return "ClickCircle 2026"; } }
         /// <summary>插件版本号，面板标题显示同一数值。</summary>
-        private const uint PluginVersionNumber = (1U << 16) | (8U << 8) | 12U;
+        private const uint PluginVersionNumber = (1U << 16) | (8U << 8) | 13U;
 
         public uint version { get { return PluginVersionNumber; } }
 
@@ -460,9 +460,9 @@ namespace ClickCircle
         {
             if (mode != StampMode.Picking) return;
             if (Panel == null || Panel.IsDisposed) return;
-            if (String.IsNullOrWhiteSpace(Panel.Subject))
+            if (!Panel.CanFinishPicking)
             {
-                PauseWithStatus("已暂停：主题为空");
+                PauseWithStatus("已暂停：本轮没有取到文字或输入主题", true);
                 return;
             }
             SetMode(StampMode.Stamping, null);
@@ -516,13 +516,15 @@ namespace ClickCircle
 
         private void FinishUpdateCheck(string status, bool error)
         {
+            RunOnPanel(delegate { SetUpdateResult(status, error); });
+        }
+
+        private void SetUpdateResult(string status, bool error)
+        {
             updateCheckRunning = false;
-            RunOnPanel(delegate
-            {
-                if (Panel == null || Panel.IsDisposed) return;
-                Panel.SetUpdateState("检查更新", true);
-                Panel.SetUpdateStatus(status, error);
-            });
+            if (Panel == null || Panel.IsDisposed) return;
+            Panel.SetUpdateState("检查更新", true);
+            Panel.SetUpdateStatus(status, error);
         }
 
         private void ConfirmUpdate(string tag)
@@ -586,53 +588,87 @@ namespace ClickCircle
                 string error;
                 if (!UpdateService.Download(tag, stage, out error))
                     throw new IOException(error);
-                string pluginDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-                string editorPath = Process.GetCurrentProcess().MainModule.FileName;
-                string helper = UpdateService.CreateHelper(stage, pluginDirectory, editorPath,
-                    Process.GetCurrentProcess().Id);
-                if (!UpdateService.StartHelper(helper, out error))
-                    throw new IOException(error);
-                Log("Update scheduled " + tag);
-                RunOnPanel(delegate
-                {
-                    Process current = Process.GetCurrentProcess();
-                    Log("Update closing pid=" + current.Id);
-                    bool closed = false;
-                    try { closed = current.CloseMainWindow(); }
-                    catch (Exception closeError) { Log("Update close " + closeError.Message); }
-                    if (!closed && Instance != null)
-                    {
-                        try { Instance.Shutdown(0); }
-                        catch (Exception shutdownError) { Log("Update shutdown " + shutdownError.Message); }
-                    }
-                });
+                if (!RunOnPanel(delegate { ApplyDownloadedUpdate(tag, stage); }))
+                    UpdateService.DiscardDownload(stage);
             }
             catch (Exception exception)
             {
                 Log("Update FAILED " + exception);
-                try
-                {
-                    if (Directory.Exists(stage))
-                        Directory.Delete(stage, true);
-                }
-                catch (Exception cleanup) { Log("Update cleanup " + cleanup.Message); }
-                updateCheckRunning = false;
-                RunOnPanel(delegate
-                {
-                    if (Panel == null || Panel.IsDisposed) return;
-                    Panel.SetUpdateState("检查更新", true);
-                    Panel.SetUpdateStatus("更新失败：" + exception.Message, true);
-                });
+                UpdateService.DiscardDownload(stage);
+                FinishUpdateCheck("更新失败：" + exception.Message, true);
             }
         }
 
-        private void RunOnPanel(Action action)
+        private void ApplyDownloadedUpdate(string tag, string stage)
+        {
+            if (unloading || Panel == null || Panel.IsDisposed)
+            {
+                UpdateService.DiscardDownload(stage);
+                return;
+            }
+            if (HasUnsavedDocuments())
+            {
+                Log("Update canceled: documents modified after download");
+                UpdateService.DiscardDownload(stage);
+                SetUpdateResult("下载期间有文档被修改，请保存后重新检查更新。", true);
+                return;
+            }
+            try
+            {
+                string pluginDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+                using (Process current = Process.GetCurrentProcess())
+                {
+                    string script = UpdateService.CreateHelper(stage, pluginDirectory,
+                        current.MainModule.FileName, current.Id, current.StartTime.ToUniversalTime());
+                    Process helper = UpdateService.StartHelper(script);
+                    ThreadPool.QueueUserWorkItem(delegate { WatchUpdateHelper(helper); });
+                    Log("Update scheduled " + tag + " pid=" + current.Id);
+                    Panel.SetUpdateState("等待退出…", false);
+                    Panel.SetUpdateStatus("等待编辑器正常退出…");
+                    try
+                    {
+                        if (!current.CloseMainWindow())
+                            Panel.SetUpdateStatus("请正常关闭编辑器以完成更新。");
+                    }
+                    catch (Exception closeError) { Log("Update close " + closeError.Message); }
+                }
+            }
+            catch (Exception exception)
+            {
+                Log("Update FAILED " + exception);
+                UpdateService.DiscardDownload(stage);
+                SetUpdateResult("更新失败：" + exception.Message, true);
+            }
+        }
+
+        private void WatchUpdateHelper(Process helper)
+        {
+            using (helper)
+            {
+                try
+                {
+                    helper.WaitForExit();
+                    if (helper.ExitCode == UpdateService.EditorStillOpen)
+                        FinishUpdateCheck("编辑器仍打开，本次更新已取消。", true);
+                    else if (helper.ExitCode != 0)
+                        FinishUpdateCheck("更新失败，请查看更新日志。", true);
+                }
+                catch (Exception exception)
+                {
+                    Log("Update helper " + exception.Message);
+                    FinishUpdateCheck("无法确认更新是否完成。", true);
+                }
+            }
+        }
+
+        private bool RunOnPanel(Action action)
         {
             StampPanel panel = Panel;
             if (panel == null || panel.IsDisposed)
-                return;
-            try { panel.BeginInvoke(action); }
+                return false;
+            try { panel.BeginInvoke(action); return true; }
             catch (Exception exception) { Log("Update UI " + exception.Message); }
+            return false;
         }
 
         private void Activate(StampMode next)

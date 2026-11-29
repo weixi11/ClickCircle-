@@ -167,7 +167,7 @@ internal static class PanelSizeTests
         }
     }
 
-    private static void CheckAutoCopyControl()
+    private static void CheckAutoCopyControl(bool skipClipboardWrite)
     {
         using (StampPanel panel = new StampPanel())
         {
@@ -176,9 +176,12 @@ internal static class PanelSizeTests
                 "自动复制默认关闭");
             autoCopy.Checked = true;
             Expect(panel.AutoCopyPicked, "勾选后 AutoCopyPicked 为真");
-            panel.Subject = "V2K-12/0-10V";
-            Expect(panel.CopySubjectToClipboard() && Clipboard.GetText() == "V2K-12/0-10V",
-                "主题复制到剪贴板，实际 " + Clipboard.GetText());
+            if (!skipClipboardWrite)
+            {
+                panel.Subject = "V2K-12/0-10V";
+                Expect(panel.CopySubjectToClipboard() && Clipboard.GetText() == "V2K-12/0-10V",
+                    "主题复制到剪贴板，实际 " + Clipboard.GetText());
+            }
             panel.Subject = String.Empty;
             Expect(!panel.CopySubjectToClipboard(), "空主题不写剪贴板");
         }
@@ -238,7 +241,7 @@ internal static class PanelSizeTests
         Expect(PickHintText.ForStamp("", 0) == "已圈注", "没有主题和个数时也有提示");
     }
     [STAThread]
-    public static int Main()
+    public static int Main(string[] args)
     {
         try
         {
@@ -248,7 +251,7 @@ internal static class PanelSizeTests
             CheckLayout();
             CheckPickHintPlacement();
             CheckPickHintText();
-            CheckAutoCopyControl();
+            CheckAutoCopyControl(Array.IndexOf(args, "--skip-clipboard-write") >= 0);
             Console.WriteLine("PanelSize: " + checkedCases + " cases passed.");
             return 0;
         }

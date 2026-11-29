@@ -152,7 +152,37 @@ internal static class SeparatorPanelTests
                 Expect(reopened.LockedSegments == 2, "重开面板恢复锁定段数");
                 reopened.BeginPickingRound(false);
                 ExpectSubject(reopened, "V2K-12/0-10V", "重开面板后重新取字仍从锁定段起步");
+                Expect(reopened.CanFinishPicking, "本轮可使用明确锁定的主题");
             }
+            using (StampPanel reopened = new StampPanel(saved))
+            {
+                var reopenedLock = (NumericUpDown)reopened.Controls.Find("LockedSegments", true)[0];
+                reopenedLock.Value = 1;
+                Expect(reopened.LockedSegments == 1 && reopenedLock.Value == 1, "重开后可从两段减少到一段");
+                reopened.BeginPickingRound(false);
+                ExpectSubject(reopened, "V2K-12", "重开后减少锁定数保留第一段");
+            }
+        }
+    }
+
+    private static void CheckPickingCompletion()
+    {
+        using (StampPanel panel = new StampPanel())
+        {
+            panel.Subject = "OLD";
+            panel.BeginPickingRound(false);
+            ExpectSubject(panel, "OLD", "开始取字后暂时保留旧主题");
+            Expect(!panel.CanFinishPicking, "这一轮未取到字时不能用旧主题完成");
+            panel.AppendPickedFragments(new[] { " " });
+            Expect(!panel.CanFinishPicking, "空白取字不使旧主题生效");
+            panel.AppendPickedFragments(new[] { "OLD" });
+            Expect(panel.CanFinishPicking, "同一个编号在本轮成功取到后可用");
+            panel.BeginPickingRound(true);
+            Expect(!panel.CanFinishPicking, "再次取字清空可完成状态");
+            panel.Subject = "MANUAL";
+            Expect(panel.CanFinishPicking, "本轮手动输入的主题可以完成");
+            panel.Subject = " ";
+            Expect(!panel.CanFinishPicking, "空白主题不能完成");
         }
     }
     private static void CheckControlAndEvents()
@@ -249,6 +279,7 @@ internal static class SeparatorPanelTests
             CheckComposition();
             CheckControlAndEvents();
             CheckLock();
+            CheckPickingCompletion();
             CheckSettings();
             Console.WriteLine("SeparatorPanel: " + checkedCases + " cases passed.");
             return 0;

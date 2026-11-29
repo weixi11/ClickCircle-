@@ -532,7 +532,7 @@ namespace ClickCircle
                         // 不可见/隐藏/不显示的标注不参与取字。
                         if ((annotation.Flags & 35u) != 0) continue;
                         IPXC_AnnotData data = annotation.Data;
-                        if (data == null) continue;
+                        if (data == null || data.Opacity <= 0 || !HasVisibleLabel(data)) continue;
                         string label = AnnotationLabel.FromContents(data.Contents);
                         if (label == null) continue;
                         double distance = DistanceToAnnotation(annotation, data, point);
@@ -547,6 +547,15 @@ namespace ClickCircle
             catch (COMException) { }
             word = bestLabel;
             return bestLabel != null;
+        }
+
+        private static bool HasVisibleLabel(IPXC_AnnotData data)
+        {
+            if (data is IPXC_AnnotData_FreeText) return true;
+            var poly = data as IPXC_AnnotData_Poly;
+            if (poly != null) return poly.Measure != null;
+            var line = data as IPXC_AnnotData_Line;
+            return line != null && line.Measure != null;
         }
 
         /// <summary>点击位置到标注可见部分（折线、文本框）的距离，用来避免点到标注外框空白处也取字。</summary>
