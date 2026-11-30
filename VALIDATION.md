@@ -20,7 +20,10 @@
   - 插件 UI 全流程（同一副本、fixture PDF、后台消息，无真实鼠标）：直采路径日志 `OcrDirect` → `OcrDirectPicked count=1 total=1 variant=0 subject=182`；校对窗路径日志 `OcrReview` → 截图 `output\ocr-fix-1.8.14\ui-review-fixture\default-ocr-dialog.png`（文字片段 LI-058 / LI-058 / LI-282，合并主题 LI-058/LI-058/LI-282）→ 点“确认并圈注”后 `OcrPicked count=3 total=3 variant=0 subject=Ll-058/Ll-058/Ll-282`，新增 `variant=` 字段生效。报告：`...\ui-fixture\after-report.txt`、`...\ui-review-fixture\default-report.txt`。
   - 宿主 SDK 回归（`tests\run-ocr-host-tests.ps1`，独立副本）：16 个原生/临时旋转组合 `pixelChecks=PASS`；fixture 识别断言在本机 10.8.4 上改前、改后都是 `Ll-058/Ll-058/Ll-282`（期望 `LI-058`），属本机 Arial 渲染的既有差异，非本轮改动（1.8.13 旧 Core 同样 FAIL，证据 `output\ocr-fix-1.8.14\host-tests\`）。
   - 候选选择回归（合成样例）：中文（zh-Hans-CN）仍 `variant=0` 且四字齐全；带噪扫描样例 `variant=0`；小字样例 `variant=0`；1 px 细线压字样例 `variant=1` 后能读出 `PHASE`。
-- 发布（1.8.14）：（待补）
+- 发布（1.8.14）：已推送到 GitHub `weixi11/ClickCircle-` 的 `main`，提交 `1e01a9c08623df645883d0dfe8a8574d44865565`（“1.8.14: 区域识别增加细线清理候选，修复细线压字漏字”），标签 `v1.8.14`（tag 对象 `69ccf696836bfc6e811e6d87c3adab05b412e503`）。
+- 远端校验（2026-11-30 14:30）：`raw.githubusercontent.com/weixi11/ClickCircle-/main/version.txt` 返回 `v1.8.14`；`v1.8.14/dist/` 三个文件下载后 SHA-256 与本地 `dist` 一致（Core 158720 字节 `592432528421F053954DB342B38F0E1BDFA2332486428D01351E5A8C2141BEC5`、pvp `AAF16CC645D94D10CFD160FD7A0F264971152CCB3B842A640867DE9A4185EA48`、PDFXEdit.dll `FD3E310C46F28B9C7A1A7B50E1A5E37699E536FF7EAF297544E12C6015B8903E`），`allMatch=True`。
+- 回滚：改前的 1.8.13 三个发行文件保存在 `output\ocr-fix-1.8.14\core-1.8.13\`（Core `F6A10AF20C838D134A07333E58E16A37AB94A4F75A10C8A9F61A39E0506235B8`）；需要回滚时把这三个文件换回 `Plugins.x64` 即可。
+- 本机升级方式：保存文档 → 设置 → 检查更新 → `v1.8.14`；升级后用 `PH31E-04` 这类带符号圆的编号试识别，日志里 `OcrDirectPicked ... variant=1` 表示采用了清理候选。
 - 未覆盖：未在用户真实 400% 缩放下逐像素核对同一页其它符号；中文与扫描图只做合成样例回归；区域 OCR 仍受 Windows 语言包、字体和图片质量限制，校对窗保留。
 
 ## 早前（1.8.13）：修复在线更新、取字和锁定段数
