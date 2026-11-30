@@ -50,6 +50,7 @@ $pluginPath = Join-Path $stagePath 'ClickCircle.Core.dll'
     (Join-Path $PSScriptRoot 'src\ShxTextReader.cs') `
     (Join-Path $PSScriptRoot 'src\AnnotSelector.cs') `
     (Join-Path $PSScriptRoot 'src\OcrService.cs') `
+    (Join-Path $PSScriptRoot 'src\OcrImageCleaner.cs') `
     (Join-Path $PSScriptRoot 'src\OcrRegionRenderer.cs') `
     (Join-Path $PSScriptRoot 'src\OcrReviewDialog.cs') `
     (Join-Path $PSScriptRoot 'src\UpdateService.cs') `

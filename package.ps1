@@ -1,6 +1,6 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [string] $Version = '1.8.13',
+    [string] $Version = '1.8.14',
     [string] $OutputDirectory = (Join-Path $PSScriptRoot 'release'),
     [switch] $IncludeDrawingDemo
 )
@@ -27,6 +27,7 @@ $requiredFiles = @(
     'src\ShxTextReader.cs',
     'src\AnnotSelector.cs',
     'src\OcrService.cs',
+    'src\OcrImageCleaner.cs',
     'src\OcrRegionRenderer.cs',
     'src\OcrReviewDialog.cs',
     'src\StampPanel.cs',

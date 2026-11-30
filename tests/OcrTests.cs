@@ -66,6 +66,72 @@ internal static class OcrTests
         Expect(String.Join("/", reviewed) == "LI-058/LI-058/LI-282/3x2500/5A MCT",
             "Manual correction retains duplicates and internal spaces.");
         Expect(OcrService.ReviewFragments(" \r\n\t").Length == 0, "Blank review cannot be applied.");
+        Expect(Read(Word(0, "PHASE", "1\t1\t10\t20")).Variant == 0,
+            "Missing candidate marker defaults to the raw render.");
+        result = Read("VARIANT\t1\n" + Word(0, "PHASE", "1\t1\t10\t20"));
+        Expect(result.Variant == 1, "Cleaned-image candidate marker is decoded.");
+        result = Read("VARIANT\t0\nUSED\t" + B64("en-US") + "\n" + Word(0, "LI-282", "1\t1\t10\t20"));
+        Expect(result.Variant == 0 && result.Language == "en-US", "Candidate marker keeps the used language.");
+        Invalid("CCOCR\t1\nVARIANT\t2\nEND");
+        Invalid("CCOCR\t1\nVARIANT\t-1\nEND");
+        Invalid("CCOCR\t1\nVARIANT\tx\nEND");
+        Invalid("CCOCR\t1\nVARIANT\t1\t2\nEND");
+    }
+
+    private static void Cleanup()
+    {
+        try { OcrImageCleaner.Prepare(null); throw new Exception("Null image was accepted."); }
+        catch (ArgumentNullException) { checks++; }
+        using (Bitmap source = new Bitmap(200, 100))
+        {
+            using (Graphics graphics = Graphics.FromImage(source))
+            {
+                graphics.Clear(Color.White);
+                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                graphics.FillRectangle(Brushes.Black, 40, 40, 101, 21);
+                graphics.DrawLine(Pens.Black, 0, 20, 199, 20);
+            }
+            using (Bitmap cleaned = OcrImageCleaner.Prepare(source))
+            {
+                Expect(cleaned.Width == 100 && cleaned.Height == 50,
+                    "Cleaned candidate is half size, actual " + cleaned.Width + "x" + cleaned.Height);
+                Expect(cleaned.GetPixel(30, 10).R > 200, "Thin crossing line is removed.");
+                Expect(cleaned.GetPixel(45, 25).R < 60, "Thick text strokes survive cleanup.");
+                bool binary = true;
+                for (int y = 0; y < cleaned.Height && binary; ++y)
+                    for (int x = 0; x < cleaned.Width; ++x)
+                    {
+                        int value = cleaned.GetPixel(x, y).R;
+                        if (value != 0 && value != 255) { binary = false; break; }
+                    }
+                Expect(binary, "Cleaned candidate contains only black and white pixels.");
+            }
+        }
+        using (Bitmap white = new Bitmap(61, 41))
+        {
+            using (Graphics graphics = Graphics.FromImage(white)) graphics.Clear(Color.White);
+            using (Bitmap cleaned = OcrImageCleaner.Prepare(white))
+                Expect(cleaned.GetPixel(5, 5).R == 255 &&
+                    cleaned.GetPixel(cleaned.Width - 2, cleaned.Height - 2).R == 255,
+                    "Blank region stays blank after cleanup.");
+        }
+        using (Bitmap light = new Bitmap(120, 60))
+        {
+            using (Graphics graphics = Graphics.FromImage(light))
+            {
+                graphics.Clear(Color.White);
+                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                graphics.FillRectangle(new SolidBrush(Color.FromArgb(190, 190, 190)), 20, 20, 80, 20);
+            }
+            using (Bitmap cleaned = OcrImageCleaner.Prepare(light))
+                Expect(cleaned.GetPixel(30, 15).R == 255, "Light gray is treated as background.");
+        }
+        using (Bitmap tiny = new Bitmap(3, 3))
+        {
+            using (Graphics graphics = Graphics.FromImage(tiny)) graphics.Clear(Color.Black);
+            using (Bitmap cleaned = OcrImageCleaner.Prepare(tiny))
+                Expect(cleaned.Width >= 1 && cleaned.Height >= 1, "Tiny image is handled without exception.");
+        }
     }
     private static void RenderLimits()
     {
@@ -159,7 +225,7 @@ internal static class OcrTests
         try
         {
             Application.EnableVisualStyles();
-            Parsing(); RenderLimits(); Review();
+            Parsing(); Cleanup(); RenderLimits(); Review();
             if (args.Length == 2 && args[0] == "--live") Live(args[1]);
             Console.WriteLine("OCR: " + checks + " checks passed.");
             return 0;

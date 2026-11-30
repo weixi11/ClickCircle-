@@ -25,6 +25,8 @@ namespace ClickCircle
         public string Language = String.Empty;
         public string Error;
         public bool LanguageUnavailable;
+        /// <summary>实际采用的结果来自哪个图片候选：0 = 原渲染图，1 = 细线清理图。</summary>
+        public int Variant;
     }
 
     public static class OcrService
@@ -45,8 +47,24 @@ namespace ClickCircle
                 cancel.ThrowIfCancellationRequested();
                 Directory.CreateDirectory(directory);
                 string image = Path.Combine(directory, "region.png");
+                string cleaned = Path.Combine(directory, "region-clean.png");
                 string helper = Path.Combine(directory, "recognize.ps1");
                 bitmap.Save(image, ImageFormat.Png);
+                bool hasAlt = false;
+                try
+                {
+                    // 细线（符号圆、引线、直径线）会切掉压在它上面的字；清理图作为第二候选。
+                    using (Bitmap prepared = OcrImageCleaner.Prepare(bitmap))
+                    {
+                        prepared.Save(cleaned, ImageFormat.Png);
+                        hasAlt = true;
+                    }
+                }
+                catch (Exception)
+                {
+                    // 清理失败只放弃候选，原图识别照常进行。
+                    hasAlt = false;
+                }
                 using (Stream resource = typeof(OcrService).Assembly.GetManifestResourceStream(
                     "ClickCircle.Ocr.ps1"))
                 using (Stream output = File.Create(helper))
@@ -61,7 +79,9 @@ namespace ClickCircle
                 ProcessStartInfo start = new ProcessStartInfo {
                     FileName = powershell,
                     Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" +
-                        helper + "\" -Path \"" + image + "\" -Language \"" + (language ?? "") + "\"",
+                        helper + "\" -Path \"" + image + "\"" +
+                        (hasAlt ? " -AlternatePath \"" + cleaned + "\"" : "") +
+                        " -Language \"" + (language ?? "") + "\"",
                     UseShellExecute = false, CreateNoWindow = true,
                     RedirectStandardOutput = true, RedirectStandardError = true,
                     StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
@@ -114,7 +134,7 @@ namespace ClickCircle
             finally
             {
                 // Remove known temporary files without a recursive directory operation.
-                foreach (string name in new[] { "region.png", "recognize.ps1" })
+                foreach (string name in new[] { "region.png", "region-clean.png", "recognize.ps1" })
                     try { File.Delete(Path.Combine(directory, name)); }
                     catch (IOException) { }
                     catch (UnauthorizedAccessException) { }
@@ -170,6 +190,14 @@ namespace ClickCircle
                 }
                 else if (fields[0] == "USED" && fields.Length == 2)
                     result.Language = Decode(fields[1]);
+                else if (fields[0] == "VARIANT" && fields.Length == 2)
+                {
+                    int variant;
+                    if (!Int32.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture,
+                            out variant) || variant < 0 || variant > 1)
+                        throw new InvalidDataException("识别候选编号无效");
+                    result.Variant = variant;
+                }
                 else if (fields[0] == "WORD" && fields.Length == 7)
                 {
                     Word word = new Word { Text = Decode(fields[2]) };

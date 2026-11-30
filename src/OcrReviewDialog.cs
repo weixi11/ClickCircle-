@@ -24,6 +24,8 @@ namespace ClickCircle
         private bool updatingLanguages;
         private string languageNotice = String.Empty;
         public string[] ConfirmedFragments { get; private set; }
+        /// <summary>最近一次识别采用的图片候选：0 = 原图，1 = 细线清理图（日志用）。</summary>
+        public int ResultVariant { get; private set; }
         public event Action LanguagePreferenceChanged;
 
         public string SelectedLanguageTag
@@ -226,6 +228,7 @@ namespace ClickCircle
 
         private void CompleteRecognition(OcrResult result)
         {
+            ResultVariant = result.Variant;
             string selected = SelectedLanguageTag;
             bool unavailable = false;
             if (result.Languages.Count > 0 || result.LanguageUnavailable)

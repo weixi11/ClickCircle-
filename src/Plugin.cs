@@ -230,7 +230,7 @@ namespace ClickCircle
         public string Name { get { return "取字连续圈注"; } }
         public string CopyrightInfo { get { return "ClickCircle 2026"; } }
         /// <summary>插件版本号，面板标题显示同一数值。</summary>
-        private const uint PluginVersionNumber = (1U << 16) | (8U << 8) | 13U;
+        private const uint PluginVersionNumber = (1U << 16) | (8U << 8) | 14U;
 
         public uint version { get { return PluginVersionNumber; } }
 
@@ -968,7 +968,8 @@ namespace ClickCircle
                                 SetMode(StampMode.Stamping, null);
                             }
                             Log("OcrPicked count=" + review.ConfirmedFragments.Length +
-                                " total=" + Panel.PickedFragmentCount + " subject=" + Panel.Subject);
+                                " total=" + Panel.PickedFragmentCount + " variant=" + review.ResultVariant +
+                                " subject=" + Panel.Subject);
                         }
                         else SetMode(previous, "已取消识别，原主题保留");
                         if (document.ActiveView != null && document.ActiveView.PagesView != null)
@@ -1080,7 +1081,8 @@ namespace ClickCircle
                 SetMode(StampMode.Stamping, null);
             }
             Log("OcrDirectPicked count=" + fragments.Length +
-                " total=" + Panel.PickedFragmentCount + " subject=" + Panel.Subject);
+                " total=" + Panel.PickedFragmentCount + " variant=" + result.Variant +
+                " subject=" + Panel.Subject);
         }
 
         private void SaveSettings()

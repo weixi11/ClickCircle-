@@ -1,8 +1,31 @@
-# 取字连续圈注 验收记录（1.8.13）
+# 取字连续圈注 验收记录（1.8.14）
+
+日期 2026-11-30。宿主为便携版 PDF-XChange Editor 10.8.4.409 x64（`F:\桌面1\PDFEditor` 与独立副本）。
+
+## 本轮（1.8.14）：区域识别增加“细线清理”候选，修复细线压字漏字
+
+- 现象（用户截图，v1.8.13，图纸 `F:\桌面1\叶工1\点量中\1.lighting\Grand pool mansion lower lighting layout.pdf` 第 3 页）：符号圆内的 `PH31E-04` / `PHASE` 被识别成 `PH31 E-04` / `HAS`；自动语言时还会变成 `PH31 E · 04` / `H AS` 并选到 zh-Hans-CN。对应日志：`OcrDirect doc=65542 page=2 region=1109.666,...` → `OcrDirectPicked ... subject=pHME-0A/HAS`、`.../PH31 E-04/HAS`；用户截图校对窗片段为 `PH31 E · 04` / `H AS`。
+- 根因：区域按 12 px/pt 渲染后文字约 85 px 高；符号圆、直径线和引线只有 1~2 px 宽，却正好穿过 `PHASE` 的 `P`、`E`，Windows.Media.Ocr 把被穿过的字母连同细线当成图形丢掉；同时过大的字高把词边界拆开（`PH31 E-04`）。
+- 修改：
+  - 新增 `src/OcrImageCleaner.cs`：渲染图缩到 1/2、灰度阈值 160、3×3 开运算（先腐蚀后膨胀）去掉 1~2 px 细线，保留文字笔画，输出黑白候选图。
+  - `OcrService.Recognize` 同时保存原图与清理图，辅助脚本参数新增 `-AlternatePath`；清理失败只放弃候选，不影响原图识别。
+  - `tools/ocr-helper.ps1` 同时解码两张图，逐图逐语言评分；**原图默认优先，清理候选得分高出 2 分以上才采用**，扫描图、小字、中文等原有场景保持原行为。协议新增 `VARIANT\t<0|1>` 行。
+  - `OcrService.Parse` 解析候选编号（`OcrResult.Variant`，缺省 0）；`Plugin.cs` 的 `OcrDirectPicked` / `OcrPicked` 日志和校对窗口新增 `variant=`。
+  - 版本三处同步到 1.8.14；`build.ps1` 编译清单、`package.ps1` 白名单和 README `src` 表加入新文件。
+- 构建与测试（2026-11-30）：15 个测试程序 **1026 项**通过（实际运行 1025 项，`-SkipClipboardWrite` 跳过 1 项实际剪贴板写入）；`OcrTests` 142 → **157**（新增候选编号解析 7 项、清理图 8 项：缩半、细线去除、粗笔画保留、纯黑白、空白、浅灰、1×1 边界）。
+- 真机验证（2026-11-30，独立编辑器副本 `F:\桌面1\PDFEditor - 副本`；只读探针在编辑器进程内按 `plugin.log` 的页面/区域坐标渲染并调用 `OcrService`，不触碰用户文档和正在用的编辑器）：
+  - 渲染核对：page=2、pageRotation=270、区域 `1108.541,1265.967,1144.730,1308.716`、rotation=270 → 513×435，与用户截图校对窗原图一致（`output\ocr-fix-1.8.14\probe-before\shot-r270-render.png`）。
+  - 改前（1.8.13 Core）：`PH31 E-04 / HAS`（auto 与 en-US 相同）；另两个区域分别为 `pHME-0A / HAS`（auto 选到 zh-Hans-CN）和 `PH31 E-04 / HAS`。
+  - 改后（1.8.14 Core）：三个区域 auto 与 en-US 都是 **`PH31E-04 / PHASE`**（`variant=1`，采用清理候选）；证据 `output\ocr-fix-1.8.14\probe-after\*-ocr-*.txt`、`probe-report.txt`。
+  - 插件 UI 全流程（同一副本、fixture PDF、后台消息，无真实鼠标）：直采路径日志 `OcrDirect` → `OcrDirectPicked count=1 total=1 variant=0 subject=182`；校对窗路径日志 `OcrReview` → 截图 `output\ocr-fix-1.8.14\ui-review-fixture\default-ocr-dialog.png`（文字片段 LI-058 / LI-058 / LI-282，合并主题 LI-058/LI-058/LI-282）→ 点“确认并圈注”后 `OcrPicked count=3 total=3 variant=0 subject=Ll-058/Ll-058/Ll-282`，新增 `variant=` 字段生效。报告：`...\ui-fixture\after-report.txt`、`...\ui-review-fixture\default-report.txt`。
+  - 宿主 SDK 回归（`tests\run-ocr-host-tests.ps1`，独立副本）：16 个原生/临时旋转组合 `pixelChecks=PASS`；fixture 识别断言在本机 10.8.4 上改前、改后都是 `Ll-058/Ll-058/Ll-282`（期望 `LI-058`），属本机 Arial 渲染的既有差异，非本轮改动（1.8.13 旧 Core 同样 FAIL，证据 `output\ocr-fix-1.8.14\host-tests\`）。
+  - 候选选择回归（合成样例）：中文（zh-Hans-CN）仍 `variant=0` 且四字齐全；带噪扫描样例 `variant=0`；小字样例 `variant=0`；1 px 细线压字样例 `variant=1` 后能读出 `PHASE`。
+- 发布（1.8.14）：（待补）
+- 未覆盖：未在用户真实 400% 缩放下逐像素核对同一页其它符号；中文与扫描图只做合成样例回归；区域 OCR 仍受 Windows 语言包、字体和图片质量限制，校对窗保留。
+
+## 早前（1.8.13）：修复在线更新、取字和锁定段数
 
 日期 2026-11-29。宿主为便携版 PDF-XChange Editor 11.0.1 x64。
-
-## 本轮（1.8.13）修复在线更新、取字和锁定段数
 
 - 下载完成后再次检查未保存文档。更新脚本等待编辑器正常退出最多 30 秒，超时取消更新。隔离目录测试覆盖超时、进程 ID 复用、文件替换和失败回滚。
 - 无锁定段且本轮未取字、未输入主题时，右键暂停。单独运行 `FinishPicking` 验证原主题仍可见，未取字时停在 `Paused`，重新取到相同编号时进入 `Stamping`。
@@ -222,7 +245,8 @@
 ### 发布记录（1.8.3）
 
 - 仓库：https://github.com/weixi11/ClickCircle-（公开），提交 6f32d3（“1.8.1-1.8.3: 右键菜单/取字提示/拖动落圈/标注标签取字”），标签 1.8.3。
-- 远端校验（2026-11-25 18:52）：aw.githubusercontent.com/weixi11/ClickCircle-/main/version.txt 返回 1.8.3；1.8.3/dist/ 三个文件下载后 SHA-256 与本地 dist 完全一致：Core 3D3A428A8CA57D0D6B3DF8A567AF721ADE8DC1DDFE8D9F818245D20D3A365FBB（139776 字节）、pvp D5074B8E1D19C2028580C8E678BB3AD6F23E197C8F595F9ED816E0F112E535AB（3072）、PDFXEdit.dll 2C8C6BA1F29654898AFBA5F7C566F9853E4411E6E05F4B963C93AC2751E208C1（868864）。
+- 远端校验（2026-11-25 18:52）：
+aw.githubusercontent.com/weixi11/ClickCircle-/main/version.txt 返回 1.8.3；1.8.3/dist/ 三个文件下载后 SHA-256 与本地 dist 完全一致：Core 3D3A428A8CA57D0D6B3DF8A567AF721ADE8DC1DDFE8D9F818245D20D3A365FBB（139776 字节）、pvp D5074B8E1D19C2028580C8E678BB3AD6F23E197C8F595F9ED816E0F112E535AB（3072）、PDFXEdit.dll 2C8C6BA1F29654898AFBA5F7C566F9853E4411E6E05F4B963C93AC2751E208C1（868864）。
 - 本机仍在运行 1.8.2，升级方式：编辑器里**保存文档**后 → 设置 → 检查更新：发现 1.8.3 → 确认 → 检查所有文档未保存修改 → 下载三个文件到临时目录 → 生成独立批处理，等编辑器退出后备份旧文件、替换、重启（失败回滚）。升级后 plugin.log 应出现 Version 1.8.3，面板标题显示 1.8.3。
 - 回滚：本机 CircleStampPlugin\output\install-backup-1.8.1-20261125-155826 保留着 1.8.1 三文件；如需退回任意旧版，把对应 dist 三文件复制回 Plugins.x64（先退出编辑器）。
 ## 早前（1.8.2）：圈注时按住左键拖动也能落圈

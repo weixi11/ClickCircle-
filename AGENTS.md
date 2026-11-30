@@ -5,7 +5,7 @@
 
 本文件在 `F:\桌面1\PDFEditor\AGENTS.md` 和 `F:\桌面1\PDFEditor\CircleStampPlugin\AGENTS.md` 各一份，内容相同；以后修改请两边一起同步。
 
-最后更新：2026-11-28，插件版本 1.8.12。
+最后更新：2026-11-30，插件版本 1.8.14。
 
 ## 1. 项目是什么
 
@@ -13,7 +13,7 @@
 - 插件：**ClickCircle / 面板标题「取字连续圈注」**。在暖通/电气图纸上点文字取编号，按分隔符累积成主题，再在图上按固定尺寸连续放红色椭圆圈注；取不到原文时可框选走本地 OCR；不依赖网络（在线更新除外）。
 - 技术栈：C# **.NET Framework 4.x x64 + WinForms**，编译只用系统 `csc.exe` / `ilasm.exe`（不需要 Visual Studio，不注册 COM）；入口是 `tools\ClickCircle.Bootstrap.il` 汇编出的原生 `.pvp`，运行时反射加载 `ClickCircle.Core.dll`，互操作程序集是 `dist\PDFXEdit.dll`。
 - git 仓库根：`F:\桌面1\PDFEditor\CircleStampPlugin`，remote `https://github.com/weixi11/ClickCircle-.git`（公开，`main`）。用户升级走编辑器「设置 → 检查更新」，从 GitHub 标签分发。
-- 当前版本：**1.8.12**，已发布标签 `v1.8.12`。用户机 `Plugins.x64` 里实际装的可能是旧版，**以 `plugin.log` 的 `Version` 行为准**（`F:\桌面1\PDFEditor\Plugins.x64\ClickCircleData\plugin.log`）。
+- 当前版本：**1.8.14**，已发布标签 `v1.8.14`（1.8.13 由另一账号 YG 在 2026-11-29 发布）。用户机 `Plugins.x64` 里实际装的可能是旧版，**以 `plugin.log` 的 `Version` 行为准**（`F:\桌面1\PDFEditor\Plugins.x64\ClickCircleData\plugin.log`）。
 
 ## 2. 目录速览
 
@@ -39,7 +39,7 @@
 - **取字/放置提示**（用户明确要求，别改回去）：取字成功后显示“已取 N 段 · 内容”，连续圈注每放一个椭圆显示“已圈注 N 个 · 主题”（`stampCount` 进入圈注模式清零）；都在**鼠标右下 18/22px**（屏幕边缘自动翻到另一侧）、**半透明 88%**、**0.8 秒**消失，不抢焦点、不挡点击。文案格式在 `PickHintText`。
 - **连续圈注**：每次左键在松开处（即使按下后拖动过）放一个椭圆；默认纸面 1.5×1.2 mm（面板可改）；新椭圆保持选中，属性面板显示主题/颜色/尺寸/不透明度。**右键完成本次标注**：吞掉编辑器页面右键菜单，约 0.3 秒后把工具交回编辑器。`Esc` 暂停/放弃。
 - **主题历史（默认关闭）**：设置页打开后，最近 50 条、可固定 50 条；右键完成取字、成功放圈或确认 OCR 结果时记入。关闭时：历史区隐藏、面板客户区收成 480×190、不记录新主题；重新打开恢复原高度并继续记录；历史关着时打开设置页会先临时撑回原高度，点“返回主页面”后再收紧凑。
-- **其他**：分隔符可改并即时重组、面板可缩放、设置页有尺寸/快捷键/样式自动套用/检查更新/区域识别校对窗开关；区域 OCR **默认不弹**校对窗，后台识别完直接把结果并入取字或圈注（日志 `OcrDirect`/`OcrDirectPicked`；需要校对时在设置里打开），本地 Windows.Media.Ocr，不外传。
+- **其他**：分隔符可改并即时重组、面板可缩放、设置页有尺寸/快捷键/样式自动套用/检查更新/区域识别校对窗开关；区域 OCR **默认不弹**校对窗，后台识别完直接把结果并入取字或圈注（日志 `OcrDirect`/`OcrDirectPicked`；需要校对时在设置里打开），本地 Windows.Media.Ocr，不外传。1.8.14 起识别前会另建“缩半 + 去细线”候选：原图默认优先，候选得分高出 2 分以上才采用，日志 `OcrDirectPicked`/`OcrPicked` 带 `variant=0/1`。
 - 标注本体是编辑器标准 `/Circle` 椭圆，Subject=主题，填充 RGB 239/83/80、边框 211/47/47 0.2pt、不透明度 60%。
 
 ## 4. 硬性规则（必须遵守）
@@ -69,7 +69,7 @@ $ilasm="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\ilasm.exe"
 & $ilasm /nologo /dll /x64 "/output:$build\ClickCircle.pvp" "$proj\tools\ClickCircle.Bootstrap.il"
 ```
 
-- **测试程序**（15 个）：引用 `$build\ClickCircle.Core.dll` + `$dist\PDFXEdit.dll` + WinForms/Drawing/Xml，`HotkeyServiceTests` 额外带 `src\HotkeyService.cs`。当前全过：**996 项** = TextPicker 34、HotkeyBinding 92、HotkeyPanel 35、HotkeyService 145、RegionPicker 71、SeparatorPanel 133、ShxText 91、OCR 142、HistoryPreference 94、Cursor 8、RightClick 21、LeftRelease 10、PanelSize 50、Update 31、AnnotStyle 39。
+- **测试程序**（15 个）：引用 `$build\ClickCircle.Core.dll` + `$dist\PDFXEdit.dll` + WinForms/Drawing/Xml，`HotkeyServiceTests` 额外带 `src\HotkeyService.cs`。当前全过：**1026 项** = TextPicker 34、HotkeyBinding 92、HotkeyPanel 35、HotkeyService 145、RegionPicker 71、SeparatorPanel 143、ShxText 91、OCR 157、HistoryPreference 94、Cursor 8、RightClick 21、LeftRelease 10、PanelSize 50、Update 36、AnnotStyle 39（`-SkipClipboardWrite` 跳过 1 项实际剪贴板写入时运行 1025 项）。
 - 构建产物复制进 `dist` 后提交；`release\ClickCircle-<版本>-x64.zip` 用 `package.ps1` 生成（同名存在会拒绝，先删旧包）。
 - **执行策略**禁止直接跑 `.ps1`，用绝对路径：
   `& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '<绝对路径>\package.ps1' -Version '1.8.12'"`
@@ -85,12 +85,14 @@ $ilasm="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\ilasm.exe"
 4. 窗口用 `SW_SHOWNOACTIVATE (4)` 显示，输入全部用 `PostMessage`/`SendMessage`（`WM_LBUTTONDOWN/UP`、`WM_MOUSEMOVE`、`WM_RBUTTONDOWN/UP`）；QAB 按钮用 UIAutomation `InvokePattern`；面板控件用子窗口 `WM_SETTEXT (0x000C)` + `BM_CLICK (0x00F5)`；
 5. 结果看 `plugin.log` 关键行 + 新窗口 diff；验完结束副本进程并删掉副本 `Plugins.x64` 里的插件三件。
 
-现成脚本（`output\gui-test\`）可直接改参数复用：`bg-host-test2.ps1`（右键完成不弹菜单）、`bg-host-drag.ps1`（圈注拖动落圈）、`bg-host-toast184.ps1`（提示位置/透明度/时长；before 装旧 Core、after 装新 Core 各跑一次）、`bg-host-ocr-review.ps1`（区域识别校对窗开关；settings.xml 预写 ShowOcrReview=false 验直采路径）、`bg-host-history.ps1`（主题历史开关；settings.xml 预写 ShowHistory=false 验紧凑高度；`-Stage settings-*` 打开设置页量测高度）、`probe\PickProbe.cs`（标注标签取字探针，编译成插件装进副本）。需要直接查 SDK 文字层/标注时参考 `probe\TextProbe.cs`；渲染真值图可用 `OcrRegionRenderer.Render`。
+现成脚本（`output\gui-test\`）可直接改参数复用：`bg-host-test2.ps1`（右键完成不弹菜单）、`bg-host-drag.ps1`（圈注拖动落圈）、`bg-host-toast184.ps1`（提示位置/透明度/时长；before 装旧 Core、after 装新 Core 各跑一次）、`bg-host-ocr-review.ps1`（区域识别校对窗开关；settings.xml 预写 ShowOcrReview=false 验直采路径）、`bg-host-history.ps1`（主题历史开关；settings.xml 预写 ShowHistory=false 验紧凑高度；`-Stage settings-*` 打开设置页量测高度）、`probe\PickProbe.cs`（标注标签取字探针，编译成插件装进副本）。需要直接查 SDK 文字层/标注时参考 `probe\TextProbe.cs`；渲染真值图可用 `OcrRegionRenderer.Render`。区域 OCR 质量对比用 `run-ocr-capture-probe.ps1`：把图纸和 `plugin.log` 里的页/区域坐标交给副本编辑器进程内的只读探针（`probe\OcrCaptureProbe.cs`），按正式渲染路径出图并跑 `OcrService`，可分别装 before/after 的 Core 各跑一次。
 
 ## 7. 发布流程（GitHub 在线更新是唯一分发渠道）
 
 机制：编辑器「设置 → 检查更新」读 `raw.githubusercontent.com/weixi11/ClickCircle-/main/version.txt`，发现新版本后从 `raw.githubusercontent.com/weixi11/ClickCircle-/<标签>/dist/` 下载三个文件。**所以发布 = main 的 `version.txt` 改成 `vX.Y.Z` + 打同名标签 + 标签里包含 `dist` 三文件**。
 
+- 远端 `main` 可能已被另一账号（YG）更新：开工先 `git -C <repo> fetch origin` 再 `git reset --hard origin/main`，否则会基于旧版本改代码、推送会被拒。
+- 本机 GitHub 直连会被重置，需走本机代理 `http://127.0.0.1:7897`：PowerShell 先设 TLS12 再 `Invoke-WebRequest -Proxy`，git 用 `git -c http.proxy=http://127.0.0.1:7897 -c https.proxy=... fetch`。
 - 本机 PATH 没有 git，但 `%TEMP%\cc-git\cmd\git.exe` 是便携 MinGit（重启后可能没了；重新下载解压即可：`https://mirrors.tuna.tsinghua.edu.cn/github-release/git-for-windows/git/LatestRelease/MinGit-2.56.1-64-bit.zip`）。
 - 仓库已配置 `credential.helper=wincred`，凭据在 Windows 凭据管理器（target `git:https://github.com`），可直接 push；push 前设 `$env:GIT_TERMINAL_PROMPT='0'` 防卡住。
 - 发布命令：
@@ -124,7 +126,8 @@ $git="$env:TEMP\cc-git\cmd\git.exe"; $repo='F:\桌面1\PDFEditor\CircleStampPlug
 - 锁定段数：`PluginSettings.LockedSegments`/`LockedFragments`（默认 0/空，随 settings.xml 保存）；`StampPanel.BeginPickingRound(restarting)` 在每次进入取字时用锁定片段起步，`ApplyLockedSegments` 负责裁当前片段与夹输入框；主页多一行后默认紧凑高度为 230。
 - 主页行索引（1.8.12 回归教训）：主页现在是 5 行 = 主题(0)、按钮(1)、锁定段数(2)、状态行(3)、历史(4)。`ApplyHistoryVisibility` 必须操作 `RowStyles[4]`，改主页行顺序时要同步所有 RowStyles 索引，否则关历史会把状态行（含“设置”入口）高度置 0。
 - 主题历史开关：`PluginSettings.ShowHistory`（默认 **false**，旧 settings.xml 缺节点按 false）；关掉后 `RememberCurrentSubject` 直接返回、面板收成 `CompactPanelHeight=190`，`OnLoad` 的最小高度必须按 `showHistory` 计算，否则启动会被顶回 380；`ShowSettings(true)` 必须先给紧凑面板撑回原高度，否则 480×190 的窗口装不下设置页（1.8.6 的 bug，1.8.7 修）。
-- 区域识别校对窗开关：`PluginSettings.ShowOcrReview`（默认 **false**，旧 settings.xml 缺节点按 false；显式保存过的值优先）；关掉后 `QueueOcr` 走 `StartDirectOcr`/`CompleteDirectOcr`，日志 `OcrDirect ...` / `OcrDirect empty` / `OcrDirectPicked count=... subject=...`。
+- 区域识别校对窗开关：`PluginSettings.ShowOcrReview`（默认 **false**，旧 settings.xml 缺节点按 false；显式保存过的值优先）；关掉后 `QueueOcr` 走 `StartDirectOcr`/`CompleteDirectOcr`，日志 `OcrDirect ...` / `OcrDirect empty` / `OcrDirectPicked count=... variant=... subject=...`。
+- 区域 OCR 细线压字：符号圆、引线、直径线只有 1~2 px 宽，会压住 `PHASE` 的 P/E 导致漏字；1.8.14 起 `OcrImageCleaner.Prepare` 生成“缩半 + 3×3 开运算”候选，`ocr-helper.ps1` 按评分选择（原图优先，候选需高 2 分），日志 `variant=`。调 `ScaleFactor`/`Threshold`/开运算半径/2 分门槛时要同时跑 `tests\run-ocr-host-tests.ps1` 与真实图纸 before/after，不要只改阈值。
 - 工作目录 `F:\桌面1\PDFEditor` ≠ git 根 `...\CircleStampPlugin`，git 命令加 `-C` 或先 `cd`。
 - 中文路径/编码/执行策略/智能引号四个坑见 §4 第 7 条，踩过一次就照做。
 
@@ -133,4 +136,4 @@ $git="$env:TEMP\cc-git\cmd\git.exe"; $repo='F:\桌面1\PDFEditor\CircleStampPlug
 1. **先看现状**：`plugin.log` 最后几行（当前版本、模式、错误）、`git -C <repo> status --short`、`git log --oneline -3`；别急着重编。
 2. **用户报 bug**：用副本 + 日志复现（留下改前证据）→ 定位（优先纯逻辑 helper 便于写测试）→ 改 → 15 测试全过 → 副本验证改后行为（量测/截图/日志）→ 发布 → 汇报“根因 + 改法 + 数据”。
 3. **用户要新功能/改 UI**：先看 README 功能表和 src 表找落点；GUI 行为改动尽量给 before/after 量测（位置、时长、透明度、窗口数等），用户很看重这个。
-4. **发布检查单**：版本三处 → README/VALIDATION → `dist` 已更新（新 Core 字节数/hash 变了）→ 15 程序 996 项全过 → 副本真机验证 → commit+tag+push+远端校验 → 第二次提交记录 → `package.ps1` → 告诉用户怎么在线升级。
+4. **发布检查单**：版本三处 → README/VALIDATION → `dist` 已更新（新 Core 字节数/hash 变了）→ 15 程序 1026 项全过 → 副本真机验证 → commit+tag+push+远端校验 → 第二次提交记录 → `package.ps1` → 告诉用户怎么在线升级。
