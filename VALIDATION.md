@@ -7,6 +7,7 @@
 - 独立 PDF-XChange Editor 11.0.1 x64 副本记录 `Version 1.8.15` 和 `Init OK`。在 144 DPI 下打开真实设置页，检查默认 480 × 566、宽窗 836 × 726、窄窗 440 × 380。窄窗仅有纵向滚动，最末更新消息可完整滚到视口内，更新按钮宽度保持 138 px。返回无历史主页后客户区高度为 230 px。
 - 改前截图位于 `output\settings-layout\host-before\Verified\host-wide.png`。改后截图、宿主日志和报告位于 `output\settings-layout\host-after\Release\`。
 - 本轮实机截图覆盖 150% 缩放。OCR 和圈注交互沿用自动化回归覆盖。
+- 2026-12-02 发布标签 `v1.8.15`，指向 `45eb00966d4331970f3fedd6293d82fe68d52c73`。远端 `main/version.txt` 返回 `v1.8.15`。从标签下载的 `ClickCircle.Core.dll`、`ClickCircle.pvp`、`PDFXEdit.dll` 的 SHA-256 均与本机 `dist` 一致。正式编辑器仍在运行，本轮通过独立副本验收。
 
 ## 早前（1.8.14）：区域识别增加“细线清理”候选，修复细线压字漏字
 
