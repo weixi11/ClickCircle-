@@ -1,8 +1,16 @@
-# 取字连续圈注 验收记录（1.8.14）
+# 取字连续圈注 验收记录（1.8.15）
+
+## 本轮（1.8.15）：设置页高 DPI 排版
+
+- Windows 150% 缩放下，旧设置页的固定像素列宽会压窄标签、尺寸单位和更新按钮。改用按字体首选尺寸布局，窄窗换行放置宽和高，版本行紧跟设置项。窗口高度不足时可纵向滚动，返回入口固定在顶部。
+- 2026-12-02 在本机以 `-RunTests -SkipClipboardWrite` 运行 15 个测试程序，1080 项通过。设置页回归覆盖默认尺寸、最小尺寸、更新按钮状态及消息、快捷键录入提示，以及切回无历史主页。
+- 独立 PDF-XChange Editor 11.0.1 x64 副本记录 `Version 1.8.15` 和 `Init OK`。在 144 DPI 下打开真实设置页，检查默认 480 × 566、宽窗 836 × 726、窄窗 440 × 380。窄窗仅有纵向滚动，最末更新消息可完整滚到视口内，更新按钮宽度保持 138 px。返回无历史主页后客户区高度为 230 px。
+- 改前截图位于 `output\settings-layout\host-before\Verified\host-wide.png`。改后截图、宿主日志和报告位于 `output\settings-layout\host-after\Release\`。
+- 本轮实机截图覆盖 150% 缩放。OCR 和圈注交互沿用自动化回归覆盖。
+
+## 早前（1.8.14）：区域识别增加“细线清理”候选，修复细线压字漏字
 
 日期 2026-11-30。宿主为便携版 PDF-XChange Editor 10.8.4.409 x64（`F:\桌面1\PDFEditor` 与独立副本）。
-
-## 本轮（1.8.14）：区域识别增加“细线清理”候选，修复细线压字漏字
 
 - 现象（用户截图，v1.8.13，图纸 `F:\桌面1\叶工1\点量中\1.lighting\Grand pool mansion lower lighting layout.pdf` 第 3 页）：符号圆内的 `PH31E-04` / `PHASE` 被识别成 `PH31 E-04` / `HAS`；自动语言时还会变成 `PH31 E · 04` / `H AS` 并选到 zh-Hans-CN。对应日志：`OcrDirect doc=65542 page=2 region=1109.666,...` → `OcrDirectPicked ... subject=pHME-0A/HAS`、`.../PH31 E-04/HAS`；用户截图校对窗片段为 `PH31 E · 04` / `H AS`。
 - 根因：区域按 12 px/pt 渲染后文字约 85 px 高；符号圆、直径线和引线只有 1~2 px 宽，却正好穿过 `PHASE` 的 `P`、`E`，Windows.Media.Ocr 把被穿过的字母连同细线当成图形丢掉；同时过大的字高把词边界拆开（`PH31 E-04`）。

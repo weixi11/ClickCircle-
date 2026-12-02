@@ -46,7 +46,6 @@ namespace ClickCircle
         private Label summaryLabel;
         private Label statusDot;
         private Label versionLabel;
-        private Label settingsHint;
         private Label styleStatusLabel;
         private Button styleEditorButton;
         private Label updateStatusLabel;
@@ -364,58 +363,36 @@ namespace ClickCircle
         private void BuildSettingsPage()
         {
             settingsPage = new Panel {
-                Dock = DockStyle.Fill, BackColor = PageBack, Visible = false, AutoScroll = true
+                Dock = DockStyle.Fill, BackColor = PageBack, Visible = false
             };
             Controls.Add(settingsPage);
 
+            Panel scrollArea = new Panel { Dock = DockStyle.Fill, AutoScroll = true, TabIndex = 1 };
             TableLayoutPanel layout = new TableLayoutPanel {
-                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 15, Margin = Padding.Empty,
-                BackColor = PageBack
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2, Margin = Padding.Empty
             };
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 14F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 14F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
-            settingsPage.Controls.Add(layout);
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            scrollArea.Controls.Add(layout);
+            settingsPage.Controls.Add(scrollArea);
 
             backLink = new LinkLabel {
-                Text = "‹  返回主页面", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
+                Text = "‹  返回主页面", Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleLeft,
                 LinkColor = Accent, ActiveLinkColor = Accent,
-                Font = new Font(Font.FontFamily, 9.5F), Margin = Padding.Empty, TabIndex = 30
+                Font = new Font(Font.FontFamily, 9.5F), TabIndex = 0
             };
+            backLink.Height = backLink.PreferredHeight + 8;
             backLink.LinkClicked += delegate { ShowSettings(false); };
-            layout.Controls.Add(backLink, 0, 0);
+            settingsPage.Controls.Add(backLink);
 
-            Label parameterTitle = MakeLabel("标注参数", "标注参数");
-            parameterTitle.Font = new Font(Font.FontFamily, 11F, FontStyle.Bold);
-            parameterTitle.ForeColor = TextColor;
-            layout.Controls.Add(parameterTitle, 0, 1);
-
-            TableLayoutPanel separatorRow = new TableLayoutPanel {
-                Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty,
-                BackColor = PageBack
-            };
-            separatorRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64F));
-            separatorRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200F));
-            separatorRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            Label separatorLabel = MakeLabel("分隔符", "文字分隔符");
-            separatorLabel.ForeColor = TextColor;
+            AddSettingsRow(layout, MakeSettingsHeading("标注参数"));
             separatorInput = new ComboBox {
-                Name = "Separator", AccessibleName = "文字分隔符", Dock = DockStyle.Fill,
-                Margin = new Padding(0, 10, 0, 10), DropDownStyle = ComboBoxStyle.DropDown,
-                AutoCompleteMode = AutoCompleteMode.None, TabIndex = 1
+                Name = "Separator", AccessibleName = "文字分隔符", Anchor = AnchorStyles.Left,
+                Width = 200, Margin = new Padding(0, 5, 0, 5), DropDownStyle = ComboBoxStyle.DropDown,
+                AutoCompleteMode = AutoCompleteMode.None, Font = Font, TabIndex = 1
             };
+            separatorInput.MinimumSize = new Size(0, separatorInput.PreferredHeight);
             separatorInput.Items.AddRange(new object[] {
                 new SeparatorPreset("/", "/"),
                 new SeparatorPreset("-", "-"),
@@ -426,216 +403,199 @@ namespace ClickCircle
             });
             separatorInput.TextChanged += SeparatorInputChanged;
             separatorInput.SelectedIndexChanged += SeparatorInputChanged;
-            separatorRow.Controls.Add(separatorLabel, 0, 0);
-            separatorRow.Controls.Add(separatorInput, 1, 0);
-            layout.Controls.Add(separatorRow, 0, 2);
+            AddSettingsRow(layout, MakeSettingsLabel("分隔符"), separatorInput);
+            RowStyle separatorStyle = layout.RowStyles[layout.GetRow(separatorInput)];
+            separatorStyle.SizeType = SizeType.Absolute;
+            separatorStyle.Height = Math.Max(separatorInput.Height, separatorInput.PreferredHeight) +
+                separatorInput.Margin.Vertical;
 
-            TableLayoutPanel sizeRow = new TableLayoutPanel {
-                Dock = DockStyle.Fill, ColumnCount = 9, RowCount = 1, Margin = Padding.Empty,
-                BackColor = PageBack
+            FlowLayoutPanel sizeRow = new FlowLayoutPanel {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Anchor = AnchorStyles.Left, Margin = Padding.Empty, TabIndex = 2
             };
-            sizeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64F));
-            sizeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 20F));
-            sizeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 86F));
-            sizeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32F));
-            sizeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 10F));
-            sizeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 20F));
-            sizeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 86F));
-            sizeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32F));
-            sizeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            Label sizeLabel = MakeLabel("圈注尺寸", "圈注尺寸");
-            sizeLabel.ForeColor = TextColor;
-            Label widthLabel = MakeLabel("宽", "椭圆宽度");
-            widthLabel.ForeColor = Muted;
-            Label firstUnit = MakeLabel("mm", "宽度单位");
-            firstUnit.ForeColor = Muted;
-            firstUnit.Font = new Font(Font.FontFamily, 8.5F);
-            firstUnit.Margin = new Padding(3, 0, 0, 0);
-            Label heightLabel = MakeLabel("高", "椭圆高度");
-            heightLabel.ForeColor = Muted;
-            Label secondUnit = MakeLabel("mm", "高度单位");
-            secondUnit.ForeColor = Muted;
-            secondUnit.Font = new Font(Font.FontFamily, 8.5F);
-            secondUnit.Margin = new Padding(3, 0, 0, 0);
+            Label dimensionLabel = MakeSettingsLabel("圈注尺寸");
             widthInput = MakeDimensionInput("椭圆宽度，毫米", 2);
             heightInput = MakeDimensionInput("椭圆高度，毫米", 3);
-            widthInput.Dock = DockStyle.Fill;
-            heightInput.Dock = DockStyle.Fill;
-            widthInput.Margin = new Padding(0, 10, 0, 10);
-            heightInput.Margin = new Padding(0, 10, 0, 10);
             widthInput.ValueChanged += DimensionValueChanged;
             heightInput.ValueChanged += DimensionValueChanged;
-            sizeRow.Controls.Add(sizeLabel, 0, 0);
-            sizeRow.Controls.Add(widthLabel, 1, 0);
-            sizeRow.Controls.Add(widthInput, 2, 0);
-            sizeRow.Controls.Add(firstUnit, 3, 0);
-            sizeRow.Controls.Add(heightLabel, 5, 0);
-            sizeRow.Controls.Add(heightInput, 6, 0);
-            sizeRow.Controls.Add(secondUnit, 7, 0);
-            layout.Controls.Add(sizeRow, 0, 3);
+            sizeRow.Controls.Add(MakeSettingsDimension("宽", widthInput, 2));
+            sizeRow.Controls.Add(MakeSettingsDimension("高", heightInput, 3));
+            AddSettingsRow(layout, dimensionLabel, sizeRow);
 
-            Panel divider = new Panel {
-                Dock = DockStyle.Fill, BackColor = BorderColor, Margin = new Padding(0, 7, 0, 7)
-            };
-            layout.Controls.Add(divider, 0, 4);
-
-            Label hotkeyTitle = MakeLabel("快捷键", "快捷键");
-            hotkeyTitle.Font = new Font(Font.FontFamily, 11F, FontStyle.Bold);
-            hotkeyTitle.ForeColor = TextColor;
-            layout.Controls.Add(hotkeyTitle, 0, 5);
-
-            TableLayoutPanel hotkeyRow = new TableLayoutPanel {
-                Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty,
-                BackColor = PageBack
-            };
-            hotkeyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 78F));
-            hotkeyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            hotkeyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64F));
-            Label hotkeyLabel = MakeLabel("操作快捷键", "取文字快捷键");
-            hotkeyLabel.ForeColor = TextColor;
+            AddSettingsDivider(layout);
+            AddSettingsRow(layout, MakeSettingsHeading("操作选项"));
+            TableLayoutPanel hotkeyRow = MakeSettingsActions();
+            hotkeyRow.TabIndex = 8;
             hotkeyButton = MakeSecondaryButton(String.Empty, 8);
-            hotkeyButton.Margin = new Padding(0, 8, 8, 8);
+            hotkeyButton.AutoEllipsis = true;
+            hotkeyButton.Padding = new Padding(4, 0, 4, 0);
+            hotkeyButton.Margin = new Padding(0, 5, 8, 5);
             hotkeyButton.Click += delegate { BeginHotkeyCapture(); };
-            clearHotkeyButton = MakeSecondaryButton("清除", 9);
-            clearHotkeyButton.Margin = new Padding(0, 8, 0, 8);
+            clearHotkeyButton = MakeSettingsButton("清除", 9);
             clearHotkeyButton.Click += delegate { SetHotkey(HotkeyBinding.Empty); };
-            hotkeyRow.Controls.Add(hotkeyLabel, 0, 0);
-            hotkeyRow.Controls.Add(hotkeyButton, 1, 0);
-            hotkeyRow.Controls.Add(clearHotkeyButton, 2, 0);
-            layout.Controls.Add(hotkeyRow, 0, 6);
+            hotkeyRow.Controls.Add(hotkeyButton);
+            hotkeyRow.Controls.Add(clearHotkeyButton);
+            AddSettingsRow(layout, MakeSettingsLabel("快捷键"), hotkeyRow);
 
-            TableLayoutPanel styleRow = new TableLayoutPanel {
-                Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty,
-                BackColor = PageBack
-            };
-            styleRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72F));
-            styleRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            styleRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 116F));
-            styleEditorButton = MakeSecondaryButton("编辑样式…", 10);
-            styleEditorButton.Margin = new Padding(0, 4, 8, 8);
+            TableLayoutPanel styleRow = MakeSettingsActions();
+            styleRow.TabIndex = 10;
+            styleEditorButton = MakeSettingsButton("编辑样式…", 10);
             styleEditorButton.Click += delegate { Raise(StyleEditRequested); };
             styleStatusLabel = new Label {
                 Text = "未启用", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
-                ForeColor = Muted, Font = new Font(Font.FontFamily, 9F), AutoEllipsis = true
+                ForeColor = Muted, Font = new Font(Font.FontFamily, 9F), AutoEllipsis = true,
+                Margin = new Padding(0, 0, 8, 0)
             };
-            Label styleLabel = MakeLabel("标注样式", "新标注自动样式");
-            styleLabel.ForeColor = TextColor;
-            styleRow.Controls.Add(styleLabel, 0, 0);
-            styleRow.Controls.Add(styleStatusLabel, 1, 0);
-            styleRow.Controls.Add(styleEditorButton, 2, 0);
-            layout.Controls.Add(styleRow, 0, 7);
+            styleRow.Controls.Add(styleStatusLabel);
+            styleRow.Controls.Add(styleEditorButton);
+            AddSettingsRow(layout, MakeSettingsLabel("标注样式"), styleRow);
 
-            TableLayoutPanel ocrRow = new TableLayoutPanel {
-                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty,
-                BackColor = PageBack
-            };
-            ocrRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72F));
-            ocrRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            Label ocrLabel = MakeLabel("区域识别", "区域识别");
-            ocrLabel.ForeColor = TextColor;
-            ocrReviewCheckBox = new CheckBox {
-                Name = "ShowOcrReview", AccessibleName = "区域识别后显示校对窗",
-                Text = "识别后显示校对窗（关闭则直接采用结果）", Dock = DockStyle.Fill,
-                AutoSize = false, Checked = true, TabIndex = 11, ForeColor = TextColor,
-                TextAlign = ContentAlignment.MiddleLeft
-            };
+            ocrReviewCheckBox = MakeSettingsCheckBox("ShowOcrReview", "识别后显示校对窗", 11);
             ocrReviewCheckBox.CheckedChanged += delegate {
                 if (!applyingSettings) Raise(OcrReviewChanged);
             };
-            ocrRow.Controls.Add(ocrLabel, 0, 0);
-            ocrRow.Controls.Add(ocrReviewCheckBox, 1, 0);
-            layout.Controls.Add(ocrRow, 0, 8);
+            AddSettingsRow(layout, MakeSettingsLabel("区域识别"), ocrReviewCheckBox);
 
-            TableLayoutPanel historyRow = new TableLayoutPanel {
-                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty,
-                BackColor = PageBack
-            };
-            historyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72F));
-            historyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            Label historyLabel = MakeLabel("主题历史", "主题历史显示");
-            historyLabel.ForeColor = TextColor;
-            historyCheckBox = new CheckBox {
-                Name = "ShowHistory", AccessibleName = "显示主题历史",
-                Text = "显示主题历史（关闭后不记录、不显示）", Dock = DockStyle.Fill,
-                AutoSize = false, Checked = true, TabIndex = 12, ForeColor = TextColor,
-                TextAlign = ContentAlignment.MiddleLeft
-            };
+            historyCheckBox = MakeSettingsCheckBox("ShowHistory", "在主页显示并记录", 12);
             historyCheckBox.CheckedChanged += delegate {
                 if (applyingSettings) return;
                 ApplyHistoryVisibility(historyCheckBox.Checked, true);
                 Raise(HistoryVisibilityChanged);
             };
-            historyRow.Controls.Add(historyLabel, 0, 0);
-            historyRow.Controls.Add(historyCheckBox, 1, 0);
-            layout.Controls.Add(historyRow, 0, 9);
+            AddSettingsRow(layout, MakeSettingsLabel("主题历史"), historyCheckBox);
 
-            TableLayoutPanel copyRow = new TableLayoutPanel {
-                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty,
-                BackColor = PageBack
-            };
-            copyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72F));
-            copyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            Label copyLabel = MakeLabel("剪贴板", "剪贴板");
-            copyLabel.ForeColor = TextColor;
-            autoCopyCheckBox = new CheckBox {
-                Name = "AutoCopyPicked", AccessibleName = "取字后自动复制",
-                Text = "取字后自动复制主题到剪贴板", Dock = DockStyle.Fill,
-                AutoSize = false, Checked = false, TabIndex = 13, ForeColor = TextColor,
-                TextAlign = ContentAlignment.MiddleLeft
-            };
+            autoCopyCheckBox = MakeSettingsCheckBox("AutoCopyPicked", "取字后自动复制主题", 13);
             autoCopyCheckBox.CheckedChanged += delegate {
                 if (!applyingSettings) Raise(AutoCopyChanged);
             };
-            copyRow.Controls.Add(copyLabel, 0, 0);
-            copyRow.Controls.Add(autoCopyCheckBox, 1, 0);
-            layout.Controls.Add(copyRow, 0, 10);
-            TableLayoutPanel infoPanel = new TableLayoutPanel {
-                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty,
-                BackColor = PageBack
-            };
-            infoPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            infoPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            infoPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            settingsHint = new Label {
-                Text = "取字与主题历史在主页操作；分隔符、圈注尺寸、快捷键、标注样式、主题历史与区域识别校对窗修改后立即生效。",
-                AutoSize = true, ForeColor = Muted, Font = new Font(Font.FontFamily, 8.5F),
-                Margin = new Padding(0, 8, 0, 0), MaximumSize = new Size(400, 0)
-            };
-            updateStatusLabel = new Label {
-                Text = String.Empty, AutoSize = true, ForeColor = TextColor,
-                Font = new Font(Font.FontFamily, 9F), Margin = new Padding(0, 10, 0, 0),
-                MaximumSize = new Size(400, 0)
-            };
-            infoPanel.Controls.Add(settingsHint, 0, 0);
-            infoPanel.Controls.Add(updateStatusLabel, 0, 1);
-            layout.Controls.Add(infoPanel, 0, 11);
+            AddSettingsRow(layout, MakeSettingsLabel("剪贴板"), autoCopyCheckBox);
 
-            TableLayoutPanel versionRow = new TableLayoutPanel {
-                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty,
-                BackColor = PageBack
-            };
-            versionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            versionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96F));
-            versionLabel = new Label {
-                Text = "软件版本", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
-                ForeColor = Muted, Font = new Font(Font.FontFamily, 9F), AutoEllipsis = true
-            };
-            updateButton = MakeSecondaryButton("检查更新", 20);
-            updateButton.Margin = new Padding(0, 8, 0, 8);
+            AddSettingsDivider(layout);
+            TableLayoutPanel versionRow = MakeSettingsActions();
+            versionRow.TabIndex = 20;
+            versionLabel = MakeSettingsLabel("软件版本");
+            versionLabel.ForeColor = Muted;
+            updateButton = MakeSettingsButton("检查更新", 20);
+            // Reserve room for the longest update state before any download starts.
+            updateButton.Text = "等待退出…";
+            updateButton.MinimumSize = updateButton.PreferredSize;
+            updateButton.Text = "检查更新";
             updateButton.Click += delegate { Raise(CheckUpdateRequested); };
-            versionRow.Controls.Add(versionLabel, 0, 0);
-            versionRow.Controls.Add(updateButton, 1, 0);
-            layout.Controls.Add(new Panel {
-                Dock = DockStyle.Fill, BackColor = BorderColor, Margin = new Padding(0, 7, 0, 7)
-            }, 0, 12);
-            layout.Controls.Add(versionRow, 0, 13);
+            versionRow.Controls.Add(versionLabel);
+            versionRow.Controls.Add(updateButton);
+            AddSettingsRow(layout, versionRow);
 
-            Label footer = new Label {
-                Text = "设置页仅调整标注参数", Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft, ForeColor = Muted,
-                Font = new Font(Font.FontFamily, 8.5F)
+            updateStatusLabel = new Label {
+                AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = TextColor,
+                Font = new Font(Font.FontFamily, 9F), Margin = new Padding(0, 4, 0, 6),
+                Visible = false
             };
-            layout.Controls.Add(footer, 0, 14);
+            scrollArea.SizeChanged += delegate {
+                // Keep each dimension and its unit together when the available width changes.
+                int contentWidth = scrollArea.ClientSize.Width - SystemInformation.VerticalScrollBarWidth;
+                sizeRow.MaximumSize = new Size(Math.Max(1, contentWidth -
+                    dimensionLabel.PreferredWidth - dimensionLabel.Margin.Horizontal), 0);
+                updateStatusLabel.MaximumSize = new Size(
+                    Math.Max(1, contentWidth), 0);
+            };
+            AddSettingsRow(layout, updateStatusLabel);
+        }
+
+        private static Label MakeSettingsLabel(string text)
+        {
+            Label label = MakeLabel(text, text);
+            label.Dock = DockStyle.None;
+            label.Anchor = AnchorStyles.Left;
+            label.AutoSize = true;
+            label.ForeColor = TextColor;
+            return label;
+        }
+
+        private Label MakeSettingsHeading(string text)
+        {
+            Label label = MakeSettingsLabel(text);
+            label.Font = new Font(Font.FontFamily, 11F, FontStyle.Bold);
+            label.Margin = new Padding(0, 2, 0, 4);
+            return label;
+        }
+
+        private static TableLayoutPanel MakeSettingsGroup(int columns)
+        {
+            return new TableLayoutPanel {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill, ColumnCount = columns, RowCount = 1, Margin = Padding.Empty
+            };
+        }
+
+        private static TableLayoutPanel MakeSettingsActions()
+        {
+            TableLayoutPanel group = MakeSettingsGroup(2);
+            group.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            group.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            return group;
+        }
+
+        private TableLayoutPanel MakeSettingsDimension(string text, NumericUpDown input, int tabIndex)
+        {
+            TableLayoutPanel group = MakeSettingsGroup(3);
+            group.Dock = DockStyle.None;
+            group.Margin = new Padding(0, 0, 10, 0);
+            group.TabIndex = tabIndex;
+            Label dimension = MakeSettingsLabel(text);
+            dimension.Margin = new Padding(0, 0, 4, 0);
+            Label unit = MakeSettingsLabel("mm");
+            unit.ForeColor = Muted;
+            unit.Margin = new Padding(4, 0, 0, 0);
+            input.Dock = DockStyle.None;
+            input.Anchor = AnchorStyles.Left;
+            input.Margin = new Padding(0, 4, 0, 4);
+            input.Width = Math.Max(72, TextRenderer.MeasureText("100.00", Font,
+                Size.Empty, TextFormatFlags.NoPadding).Width + SystemInformation.VerticalScrollBarWidth + 6);
+            group.Controls.Add(dimension);
+            group.Controls.Add(input);
+            group.Controls.Add(unit);
+            return group;
+        }
+
+        private static Button MakeSettingsButton(string text, int tabIndex)
+        {
+            Button button = MakeSecondaryButton(text, tabIndex);
+            button.AutoSize = true;
+            button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button.Padding = new Padding(10, 0, 10, 0);
+            button.Margin = new Padding(0, 5, 0, 5);
+            return button;
+        }
+
+        private static CheckBox MakeSettingsCheckBox(string name, string text, int tabIndex)
+        {
+            return new CheckBox {
+                Name = name, AccessibleName = text, Text = text, Anchor = AnchorStyles.Left,
+                AutoSize = true, TabIndex = tabIndex, ForeColor = TextColor,
+                Margin = new Padding(0, 3, 0, 3)
+            };
+        }
+
+        private static void AddSettingsRow(TableLayoutPanel layout, Control first, Control second = null)
+        {
+            int row = layout.RowCount++;
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.Controls.Add(first, 0, row);
+            if (second == null)
+            {
+                layout.SetColumnSpan(first, 2);
+                return;
+            }
+            first.Margin = new Padding(0, 0, 16, 0);
+            layout.Controls.Add(second, 1, row);
+        }
+
+        private static void AddSettingsDivider(TableLayoutPanel layout)
+        {
+            AddSettingsRow(layout, new Panel {
+                Anchor = AnchorStyles.Left | AnchorStyles.Right, Height = 1, BackColor = BorderColor,
+                Margin = new Padding(0, 6, 0, 6)
+            });
         }
 
         private void ShowSettings(bool show)
@@ -664,6 +624,7 @@ namespace ClickCircle
             }
             settingsPage.Visible = show;
             mainPage.Visible = !show;
+            ActiveControl = show ? (Control)backLink : settingsButton;
             UpdateTitle();
         }
 
@@ -770,6 +731,7 @@ namespace ClickCircle
                 return;
             updateStatusLabel.Text = text ?? String.Empty;
             updateStatusLabel.ForeColor = error ? Color.FromArgb(208, 69, 63) : TextColor;
+            updateStatusLabel.Visible = updateStatusLabel.Text.Length > 0;
         }
 
         /// <summary>取字成功时在鼠标旁显示短暂提示，例如“已取 2 段 · LI-282”。</summary>
@@ -1392,7 +1354,7 @@ namespace ClickCircle
             if (hotkeyButton == null)
                 return;
             string display = hotkey.IsEmpty ? "未设置" : hotkey.ToDisplay();
-            hotkeyButton.Text = capturingHotkey ? "请按新的组合键…" :
+            hotkeyButton.Text = capturingHotkey ? "请按组合键…" :
                 hotkey.IsEmpty ? "未设置（点击设置）" : display;
             hotkeyButton.AccessibleName = "取文字快捷键：" + display;
             if (hotkeySummary != null)

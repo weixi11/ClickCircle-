@@ -1,13 +1,19 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using ClickCircle;
 
 // 面板可缩放的回归：边框可拖、客户区有下限、大小能存进设置并在重开后恢复。
 internal static class PanelSizeTests
 {
+    private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
     private static int checkedCases;
+
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDPIAware();
 
     private static void Expect(bool condition, string description)
     {
@@ -126,7 +132,6 @@ internal static class PanelSizeTests
         using (StampPanel panel = new StampPanel(new PluginSettings { ShowHistory = true }))
         {
             TextBox subject = (TextBox)panel.Controls.Find("Subject", true)[0];
-            ComboBox separator = (ComboBox)panel.Controls.Find("Separator", true)[0];
             DataGridView grid = (DataGridView)panel.Controls.Find("SubjectHistory", true)[0];
 
             NumericUpDown[] numbers = new NumericUpDown[4];
@@ -147,8 +152,6 @@ internal static class PanelSizeTests
             Expect(width.Width <= 140, "尺寸输入框不再拉满整行，实际 " + width.Width);
             Expect(subject.Width > width.Width * 2, "主题输入框明显宽于尺寸框，实际 " +
                 subject.Width + " vs " + width.Width);
-            Expect(separator.Width >= 100 && separator.Width <= 220,
-                "分隔符下拉框宽度收敛，实际 " + separator.Width);
             Expect(panel.Controls.Count > 0 && panel.Width >= StampPanel.MinimumPanelWidth,
                 "面板整体不小于下限");
             NumericUpDown lockInput = (NumericUpDown)panel.Controls.Find("LockedSegments", true)[0];
@@ -184,6 +187,94 @@ internal static class PanelSizeTests
             }
             panel.Subject = String.Empty;
             Expect(!panel.CopySubjectToClipboard(), "空主题不写剪贴板");
+        }
+    }
+
+    private static T Field<T>(StampPanel panel, string name)
+    {
+        return (T)typeof(StampPanel).GetField(name, PrivateInstance).GetValue(panel);
+    }
+
+    private static void CheckSettingsLayout()
+    {
+        using (StampPanel panel = new StampPanel())
+        {
+            panel.StartPosition = FormStartPosition.Manual;
+            panel.Location = new Point(-4000, -4000);
+            panel.Show();
+            Button settings = Field<Button>(panel, "settingsButton");
+            settings.PerformClick();
+            Application.DoEvents();
+            Expect(panel.ClientSize.Height >= StampPanel.MinimumPanelHeight, "紧凑主页打开设置会展开");
+
+            Label status = Field<Label>(panel, "updateStatusLabel");
+            TableLayoutPanel table = (TableLayoutPanel)status.Parent;
+            Panel scrollArea = (Panel)table.Parent;
+            Button update = Field<Button>(panel, "updateButton");
+            Button hotkey = Field<Button>(panel, "hotkeyButton");
+            NumericUpDown width = Field<NumericUpDown>(panel, "widthInput");
+            NumericUpDown height = Field<NumericUpDown>(panel, "heightInput");
+            ComboBox separator = Field<ComboBox>(panel, "separatorInput");
+            Expect(separator.Width >= 100 && separator.Width <= 220,
+                "分隔符下拉框宽度收敛，实际 " + separator.Width);
+            CheckSettingsTextFit(table, scrollArea);
+            Expect(!scrollArea.VerticalScroll.Visible && !scrollArea.HorizontalScroll.Visible,
+                "默认尺寸下设置项和版本行全部可见");
+
+            panel.ClientSize = new Size(StampPanel.MinimumPanelWidth, StampPanel.MinimumPanelHeight);
+            Application.DoEvents();
+            CheckSettingsTextFit(table, scrollArea);
+            Expect(scrollArea.VerticalScroll.Visible && !scrollArea.HorizontalScroll.Visible,
+                "最小尺寸下只需要垂直滚动");
+            Expect(width.PointToScreen(Point.Empty).X == height.PointToScreen(Point.Empty).X ||
+                width.PointToScreen(Point.Empty).Y == height.PointToScreen(Point.Empty).Y,
+                "两组尺寸同行或垂直对齐");
+
+            int updateWidth = update.Width;
+            foreach (string state in new[] { "检查中…", "下载中…", "等待退出…", "检查更新" })
+            {
+                panel.SetUpdateState(state, state == "检查更新");
+                Expect(update.Width == updateWidth && update.Width >= update.PreferredSize.Width,
+                    "更新按钮切换状态时仍完整显示且宽度不变：" + state);
+            }
+            hotkey.PerformClick();
+            Expect(hotkey.Width >= hotkey.PreferredSize.Width, "窄窗可完整显示录入快捷键提示");
+            Expect(panel.HandleHotkeyKey(Keys.Escape), "可取消快捷键录入");
+            panel.SetUpdateStatus("检查更新失败。请检查网络连接，或稍后重试。需要更多详情时可以打开插件日志查看具体错误。", true);
+            scrollArea.ScrollControlIntoView(status);
+            Application.DoEvents();
+            Expect(status.Visible && status.Height > status.Font.Height * 2,
+                "窄窗的更新提示能换行");
+            Expect(status.Bottom <= -scrollArea.AutoScrollPosition.Y + scrollArea.ClientSize.Height,
+                "滚动可到达完整的更新提示");
+            panel.SetUpdateStatus(String.Empty);
+            Expect(!status.Visible, "无更新消息时隐藏提示行");
+
+            CheckBox history = Field<CheckBox>(panel, "historyCheckBox");
+            history.Checked = true;
+            history.Checked = false;
+            Expect(panel.ClientSize.Height >= StampPanel.MinimumPanelHeight, "在设置页关闭历史仍保持可用高度");
+            typeof(StampPanel).GetMethod("ShowSettings", PrivateInstance)
+                .Invoke(panel, new object[] { false });
+            Expect(panel.ClientSize.Height == StampPanel.CompactPanelHeight && settings.Visible,
+                "返回无历史的主页后恢复紧凑高度及设置入口");
+        }
+    }
+
+    private static void CheckSettingsTextFit(Control parent, Panel viewport)
+    {
+        int right = viewport.PointToScreen(Point.Empty).X + viewport.ClientSize.Width;
+        foreach (Control control in parent.Controls)
+        {
+            if (!control.Visible) continue;
+            if ((control is Label && ((Label)control).AutoSize) ||
+                (control is Button && ((Button)control).AutoSize) || control is CheckBox)
+            {
+                Expect(control.Width >= control.PreferredSize.Width &&
+                    control.PointToScreen(new Point(control.Width, 0)).X <= right,
+                    "设置文字完整显示：" + control.Text);
+            }
+            CheckSettingsTextFit(control, viewport);
         }
     }
     private static void CheckPickHintPlacement()
@@ -245,10 +336,12 @@ internal static class PanelSizeTests
     {
         try
         {
+            SetProcessDPIAware();
             CheckDefaults();
             CheckApplySettings();
             CheckSettingsRoundTrip();
             CheckLayout();
+            CheckSettingsLayout();
             CheckPickHintPlacement();
             CheckPickHintText();
             CheckAutoCopyControl(Array.IndexOf(args, "--skip-clipboard-write") >= 0);

@@ -2,29 +2,35 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using ClickCircle;
 
 // 一次性验证工具：渲染 StampPanel，并在离屏窗口里模拟“点快捷键按钮 -> 按组合键”的录制流程。
 internal static class PanelPreview
 {
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDPIAware();
+
     [STAThread]
     public static int Main(string[] args)
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("usage: PanelPreview <output.png> <hotkey text> [record]");
+            Console.Error.WriteLine("usage: PanelPreview <output.png> <hotkey text> [record|settings] [width] [height]");
             return 2;
         }
         string output = args[0];
         string hotkeyText = args[1];
         bool record = args.Length >= 3 && args[2] == "record";
+        bool settings = args.Length >= 3 && args[2] == "settings";
 
+        SetProcessDPIAware();
         Application.EnableVisualStyles();
         using (StampPanel panel = new StampPanel(new PluginSettings
         {
-            WidthMm = 5,
-            HeightMm = 5,
+            WidthMm = settings ? 12 : 5,
+            HeightMm = settings ? 12 : 5,
             PickHotkey = hotkeyText
         }))
         {
@@ -35,9 +41,19 @@ internal static class PanelPreview
             panel.Location = new Point(-4000, -4000);
             panel.CreateControl();
             panel.Show();
-            panel.Activate();
             Application.DoEvents();
 
+            if (settings)
+            {
+                panel.SetVersion(Plugin.VersionText);
+                ((Button)typeof(StampPanel).GetField("settingsButton",
+                    BindingFlags.Instance | BindingFlags.NonPublic).GetValue(panel)).PerformClick();
+                if (args.Length >= 5)
+                    panel.ClientSize = new Size(Int32.Parse(args[3]), Int32.Parse(args[4]));
+                Application.DoEvents();
+                using (Graphics graphics = panel.CreateGraphics())
+                    Console.WriteLine("DPI=" + graphics.DpiX + " client=" + panel.ClientSize);
+            }
             Snapshot(panel, output);
 
             if (record)
