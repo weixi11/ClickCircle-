@@ -1,6 +1,28 @@
-# 取字连续圈注 验收记录（1.8.15）
+# 取字连续圈注 验收记录（1.8.16）
 
-## 本轮（1.8.15）：设置页高 DPI 排版
+## 本轮（1.8.16）：修复分割视图下取字/圈注单击失效
+
+日期 2026-12-07。宿主为便携版 PDF-XChange Editor 10.8.4.409 x64（主编辑器与独立副本同版本；`dist\PDFXEdit.dll` 与已装文件同 SHA-256）。
+
+- 现象（用户截图，v1.8.15）：编辑器「视图 → 分割」成两个窗格后，面板已进入取字状态，点图纸文字没有任何反馈，取不到字。用户日志 10:32–10:36 显示 `Picking doc=...` 多次但没有 `Picked`。
+- 复现（独立副本，v1.8.15 Core）：分割后同一文档两个页面视图（左 1136x786、右 298x786）。取字状态对两个窗格共投递 264 次左键（DOWN→80ms→UP）：plugin.log 零新增、0 次 `Picked`、面板状态行不变；右键不依赖手势所以正常（`已暂停：本轮没有取到文字或输入主题`）；关闭分割后同一坐标立即 `Picked FCU`。证据：`output\split-fix\before\`（report.txt、split-report.txt、split-pane*.png、plugin.log）。
+- 探针（只读 DIAG 构建，`output\split-fix\probe-run\`、`probe-v5\`）：① 连接编辑器事件后确认工具是文档级，两个窗格的 ViewEvent 都进同一个 `OnProcessViewEvent`；② 手势按下后 `BeginGesture started capture=True`，紧接着另一窗格派来 `0x1952 (e_Notify)` 事件，旧代码 `if (pressed && !MatchesGestureView(view)) CancelGesture();` 判定 different-view 把手势静默取消；③ UP 到达时 `pressed=False / gesture=null`，`CompleteGesture` 直接丢弃，`HandlePageClick` 永不执行；④ 日志里 `0x0215`/`0x193E` 出现时 `pressed` 已为 False，是 CancelGesture 里 ReleaseMouse 的后果，不是第一现场。
+- 根因：页面工具是文档级的，分割视图里另一个窗格的通知事件（0x1952）被当成“视图已变化”，在左键按下 8~30ms 内取消了本次手势；capture-lost 盲取消、`e_ScrollChanged` 盲取消是次生/防御问题。`document.ActiveView` 不匹配、工具切换、事件不派发等假设均被探针排除。
+- 修改：
+  - `src/GestureCapturePolicy.cs`（新增，纯逻辑，可单测）：`ShouldIgnoreEvent`（手势中忽略其它 PagesView 事件）、`IsMouseActivityCode`（只有鼠标按下/移动/抬起/捕获变化刷新超时计时）、`TimeoutAnchor`（按捕获丢失与最后鼠标事件取较晚者）、`ShouldAbort`（800ms 超时放弃）。
+  - `src/CircleTool.cs`：手势进行中忽略非 `gestureView` 的事件；捕获丢失（0x0215/0x193E）在 pressed 时只记录并等 UP；`e_ScrollChanged` 只有滚动快照真的变化才取消；`CheckGestureView` 在捕获丢失状态只用鼠标事件计时、800ms 等不到 UP 才取消；`CancelGesture` 统一按 `HasMouseCapture` 兜底释放捕获；`OnActivated/OnDeactivated` 记录 flags；新增排障日志 `Gesture ignored other-view event code=...`、`Gesture capture lost after mouse-down, waiting mouse-up`、`Gesture cancel: no mouse-up after capture lost`。
+  - 版本三处同步到 1.8.16；`build.ps1` 编译清单、`package.ps1` 白名单、README `src` 表加入 `GestureCapturePolicy.cs`。`tests/LeftReleaseTests.cs` 增加 16 项覆盖新策略。
+- 构建与测试（2026-12-07）：手工 csc+ilasm 构建 `dist`（Core 159744 字节 `098279E2681A14FD4C8B540CE1F5F177FCA9DE3974AB055FCE8C65F7F04FB006`、pvp `A84D8E8839B120F6884715AF508AD25ABC0A168D75192DE2A9968C14813B0983`、PDFXEdit.dll `D6C37F9214EF5BD59E81A5868240B0C5F98A5E3F4A1765CACC64A2C651674F09`）；15 个测试程序 **1096 项**通过（`-SkipClipboardWrite` 跳过 1 项实际剪贴板写入时 1095 项），`LeftReleaseTests` 10 → **26**。
+- 真机验证（2026-12-07 11:59–12:00，独立副本，rc4 构建，安装记录 `Core size=159744 hash=098279E2...`；全部输入走 PostMessage/SendMessage，窗口 SW_SHOWNOACTIVATE）：
+  - normal 单视图：中心点击 `Picked FCU count=1`；排队拖框 `BoxPicked count=1 total=1 subject=CU`；圈注点一下 `Circle doc=65541 page=0 ... subject=FCU`。
+  - split 两窗格：A-left 16 点 **4/16 Picked**、B-right 12 点 **6/12 Picked**（两窗格都能取字）；A-left 拖框 `BoxPicked count=1 total=11 subject=FCU/...`；A-left 圈注 `Circle ... session=1`、B-right 圈注 `Circle ... x=276.25 y=397.06 session=2`；慢速框选 >1.25s 仍 `BoxPicked`（未被 800ms 超时误杀）；关闭分割后点击 `Picked FCU count=2`、右键 `Picking finished count=2 subject=FCU/FCU`。
+  - 日志统计：`Picked` 16 行、`BoxPicked` 3 行、`Circle doc=` 3 行、`Picking finished` 2 行、`Gesture ignored other-view event code=0x1952` 22 行（唯一 code，与根因一致）、`Tool activated/deactivated ... flags=` 15 行且无切窗格误暂停、`Gesture capture lost/Gesture cancel/no mouse-up` 均 0 行。
+  - 证据：`output\split-fix\rc4\report.txt`（结论表）、`plugin.log`、`run-detail.txt`、`A0/A5/B0/B1/B7/B11*.png`；脚本 `output\gui-test\bg-host-rc4.ps1`（WindowFromPoint 下钻、排队拖框、窗口重断言、右键/圈注重试）；改前证据 `output\split-fix\before\report.txt`。
+  - 回滚：改前 1.8.15 三件保存在 `output\split-fix\rollback-1.8.15\`（Core `EB61BB44...`）。
+- 发布（1.8.16）：见下方“发布记录（1.8.16）”。
+- 未覆盖 / 已知边界：同一文档分割两个窗格已覆盖；两个不同文档并排（tab group）不在本轮范围（切换文档仍按原逻辑暂停）。自动化只覆盖窗格内操作：捕获丢失后拖出窗格、只有 DOWN 没有 UP 的 800ms 超时兜底、以及“刚切换取字状态后第一次右键完成”在合成输入下各出现一次不稳定（重试成功，疑似编辑器对合成输入的焦点切换；真实鼠标待用户升级后确认）。真实鼠标人工验收未做（项目规则禁止移动/抢占用户鼠标），用户升级后请保存文档 → 设置 → 检查更新 → v1.8.16 后用真实鼠标在分割视图左右窗格各取一次字并右键完成确认。
+
+## 早前（1.8.15）：设置页高 DPI 排版
 
 - Windows 150% 缩放下，旧设置页的固定像素列宽会压窄标签、尺寸单位和更新按钮。改用按字体首选尺寸布局，窄窗换行放置宽和高，版本行紧跟设置项。窗口高度不足时可纵向滚动，返回入口固定在顶部。
 - 2026-12-02 在本机以 `-RunTests -SkipClipboardWrite` 运行 15 个测试程序，1080 项通过。设置页回归覆盖默认尺寸、最小尺寸、更新按钮状态及消息、快捷键录入提示，以及切回无历史主页。

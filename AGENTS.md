@@ -5,7 +5,7 @@
 
 本文件在 `F:\桌面1\PDFEditor\AGENTS.md` 和 `F:\桌面1\PDFEditor\CircleStampPlugin\AGENTS.md` 各一份，内容相同；以后修改请两边一起同步。
 
-最后更新：2026-11-30，插件版本 1.8.14。
+最后更新：2026-12-07，插件版本 1.8.16。
 
 ## 1. 项目是什么
 
@@ -13,7 +13,7 @@
 - 插件：**ClickCircle / 面板标题「取字连续圈注」**。在暖通/电气图纸上点文字取编号，按分隔符累积成主题，再在图上按固定尺寸连续放红色椭圆圈注；取不到原文时可框选走本地 OCR；不依赖网络（在线更新除外）。
 - 技术栈：C# **.NET Framework 4.x x64 + WinForms**，编译只用系统 `csc.exe` / `ilasm.exe`（不需要 Visual Studio，不注册 COM）；入口是 `tools\ClickCircle.Bootstrap.il` 汇编出的原生 `.pvp`，运行时反射加载 `ClickCircle.Core.dll`，互操作程序集是 `dist\PDFXEdit.dll`。
 - git 仓库根：`F:\桌面1\PDFEditor\CircleStampPlugin`，remote `https://github.com/weixi11/ClickCircle-.git`（公开，`main`）。用户升级走编辑器「设置 → 检查更新」，从 GitHub 标签分发。
-- 当前版本：**1.8.14**，已发布标签 `v1.8.14`（1.8.13 由另一账号 YG 在 2026-11-29 发布）。用户机 `Plugins.x64` 里实际装的可能是旧版，**以 `plugin.log` 的 `Version` 行为准**（`F:\桌面1\PDFEditor\Plugins.x64\ClickCircleData\plugin.log`）。
+- 当前版本：**1.8.16**，已发布标签 `v1.8.16`（1.8.15 由另一账号 YG 在 2026-12-02 发布）。用户机 `Plugins.x64` 里实际装的可能是旧版，**以 `plugin.log` 的 `Version` 行为准**（`F:\桌面1\PDFEditor\Plugins.x64\ClickCircleData\plugin.log`）。
 
 ## 2. 目录速览
 
@@ -38,6 +38,7 @@
 - **取字来源优先级**：页面文字层 → AutoCAD SHX 专用批注 → **标注标签**（绿色尺寸标签这类，见 `AnnotationLabel.cs`：读标注 `/Contents`，反斜杠分行、**反序**、去掉末尾测量值行，点击命中按到折线的距离取最近且 < 8pt）→ 框选无原文自动进 OCR。
 - **取字/放置提示**（用户明确要求，别改回去）：取字成功后显示“已取 N 段 · 内容”，连续圈注每放一个椭圆显示“已圈注 N 个 · 主题”（`stampCount` 进入圈注模式清零）；都在**鼠标右下 18/22px**（屏幕边缘自动翻到另一侧）、**半透明 88%**、**0.8 秒**消失，不抢焦点、不挡点击。文案格式在 `PickHintText`。
 - **连续圈注**：每次左键在松开处（即使按下后拖动过）放一个椭圆；默认纸面 1.5×1.2 mm（面板可改）；新椭圆保持选中，属性面板显示主题/颜色/尺寸/不透明度。**右键完成本次标注**：吞掉编辑器页面右键菜单，约 0.3 秒后把工具交回编辑器。`Esc` 暂停/放弃。
+- **分割视图（1.8.16）**：编辑器「视图 → 分割」后同一文档两个窗格都能取字、框选和连续圈注（1.8.15 及以前分割视图里单击取字/圈注全部失效）。实现要点：页面工具是文档级的，两个窗格的焦点/滚动/布局事件都会进 `OnProcessViewEvent`；手势进行中必须忽略另一个 PagesView 的事件（编辑器会派 `0x1952 e_Notify`），按下后立即到达的捕获丢失（`WM_CAPTURECHANGED`/`e_MouseCaptureLost`）也不能取消手势，等鼠标抬起正常完成；超时兜底按鼠标事件计时 800ms。细节见 `GestureCapturePolicy.cs` 与 AGENTS §9。
 - **主题历史（默认关闭）**：设置页打开后，最近 50 条、可固定 50 条；右键完成取字、成功放圈或确认 OCR 结果时记入。关闭时：历史区隐藏、面板客户区收成 480×190、不记录新主题；重新打开恢复原高度并继续记录；历史关着时打开设置页会先临时撑回原高度，点“返回主页面”后再收紧凑。
 - **其他**：分隔符可改并即时重组、面板可缩放、设置页有尺寸/快捷键/样式自动套用/检查更新/区域识别校对窗开关；区域 OCR **默认不弹**校对窗，后台识别完直接把结果并入取字或圈注（日志 `OcrDirect`/`OcrDirectPicked`；需要校对时在设置里打开），本地 Windows.Media.Ocr，不外传。1.8.14 起识别前会另建“缩半 + 去细线”候选：原图默认优先，候选得分高出 2 分以上才采用，日志 `OcrDirectPicked`/`OcrPicked` 带 `variant=0/1`。
 - 标注本体是编辑器标准 `/Circle` 椭圆，Subject=主题，填充 RGB 239/83/80、边框 211/47/47 0.2pt、不透明度 60%。
@@ -69,7 +70,7 @@ $ilasm="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\ilasm.exe"
 & $ilasm /nologo /dll /x64 "/output:$build\ClickCircle.pvp" "$proj\tools\ClickCircle.Bootstrap.il"
 ```
 
-- **测试程序**（15 个）：引用 `$build\ClickCircle.Core.dll` + `$dist\PDFXEdit.dll` + WinForms/Drawing/Xml，`HotkeyServiceTests` 额外带 `src\HotkeyService.cs`。当前全过：**1026 项** = TextPicker 34、HotkeyBinding 92、HotkeyPanel 35、HotkeyService 145、RegionPicker 71、SeparatorPanel 143、ShxText 91、OCR 157、HistoryPreference 94、Cursor 8、RightClick 21、LeftRelease 10、PanelSize 50、Update 36、AnnotStyle 39（`-SkipClipboardWrite` 跳过 1 项实际剪贴板写入时运行 1025 项）。
+- **测试程序**（15 个）：引用 `$build\ClickCircle.Core.dll` + `$dist\PDFXEdit.dll` + WinForms/Drawing/Xml，`HotkeyServiceTests` 额外带 `src\HotkeyService.cs`。当前全过：**1096 项** = TextPicker 34、HotkeyBinding 92、HotkeyPanel 35、HotkeyService 145、RegionPicker 71、SeparatorPanel 143、ShxText 91、OCR 157、HistoryPreference 94、Cursor 8、RightClick 21、LeftRelease 26、PanelSize 104、Update 36、AnnotStyle 39（`-SkipClipboardWrite` 跳过 1 项实际剪贴板写入时运行 1095 项）。
 - 构建产物复制进 `dist` 后提交；`release\ClickCircle-<版本>-x64.zip` 用 `package.ps1` 生成（同名存在会拒绝，先删旧包）。
 - **执行策略**禁止直接跑 `.ps1`，用绝对路径：
   `& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '<绝对路径>\package.ps1' -Version '1.8.12'"`
@@ -120,6 +121,7 @@ $git="$env:TEMP\cc-git\cmd\git.exe"; $repo='F:\桌面1\PDFEditor\CircleStampPlug
 - 测量标注（尺寸标签）的文字**不在页面文字层**：`GetText(null,false)`、`GPTOF_IncludeComments|IncludeFormFields` 都拿不到；必须读标注 `/Contents` 再还原（`AnnotationLabel.cs`）。插件自己的椭圆 Contents 为空，标注取字要跳过空内容。
 - 右键完成标注后**不能立刻**把工具交回编辑器，否则编辑器会弹页面右键菜单；`RightClickRouting.cs` 的 `ContextMenuGuard` 负责吞菜单 + 延迟约 0.3s 交回。
 - 圈注状态左键按下后拖动也要落圈，取字状态拖动才是框选：逻辑在 `LeftReleaseRouting.cs`，别混用。
+- **分割视图手势（1.8.16 根因，别改回去）**：页面工具是文档级的，分割视图两个窗格的焦点/滚动/布局事件都会进 `CircleTool.OnProcessViewEvent`；手势进行中另一个窗格会派 `0x1952 (e_Notify)` 等事件，旧的 `if (pressed && !MatchesGestureView(view)) CancelGesture()` 会在按下 8~30ms 内把手势静默清掉（UP 时 pressed 已 False → 取字/圈注单击全失效，右键却不依赖手势所以正常）。现在按下后来自非 `gestureView` 的事件一律忽略；捕获丢失（`0x0215`/`0x193E`）在 pressed 时只记录、等 UP，超时兜底只按鼠标事件（0200/0201/0202/0203/0215/捕获丢失）计 800ms，不能被 0x1952 刷新。逻辑在 `GestureCapturePolicy.cs`，单测在 `tests\LeftReleaseTests.cs`。改这里必须同时跑分割视图真机（取字单击/框选/圈注 × 两个窗格）和单视图回归。
 - WinForms 控件在 UIA 里常只暴露成 Pane，面板控件要用子窗口消息驱动。
 - 日志关键字见 README“诊断”一节：`Version`、`Picking doc=`、`Picked`、`BoxPicked`、`Picking finished`、`Stamping finished`、`Circle ... session=`、`Update ...`。
 - 自动复制：`PluginSettings.AutoCopyPicked`（默认 false）；`Plugin.AutoCopySubject()` 在四条取字成功路径调用，`StampPanel.CopySubjectToClipboard()` 负责写剪贴板（空主题/被占用返回 false）。日志关键字 `AutoCopy ok=`。测这个功能时记得先保存再恢复用户的剪贴板内容。
@@ -136,4 +138,4 @@ $git="$env:TEMP\cc-git\cmd\git.exe"; $repo='F:\桌面1\PDFEditor\CircleStampPlug
 1. **先看现状**：`plugin.log` 最后几行（当前版本、模式、错误）、`git -C <repo> status --short`、`git log --oneline -3`；别急着重编。
 2. **用户报 bug**：用副本 + 日志复现（留下改前证据）→ 定位（优先纯逻辑 helper 便于写测试）→ 改 → 15 测试全过 → 副本验证改后行为（量测/截图/日志）→ 发布 → 汇报“根因 + 改法 + 数据”。
 3. **用户要新功能/改 UI**：先看 README 功能表和 src 表找落点；GUI 行为改动尽量给 before/after 量测（位置、时长、透明度、窗口数等），用户很看重这个。
-4. **发布检查单**：版本三处 → README/VALIDATION → `dist` 已更新（新 Core 字节数/hash 变了）→ 15 程序 1026 项全过 → 副本真机验证 → commit+tag+push+远端校验 → 第二次提交记录 → `package.ps1` → 告诉用户怎么在线升级。
+4. **发布检查单**：版本三处 → README/VALIDATION → `dist` 已更新（新 Core 字节数/hash 变了）→ 15 程序 1096 项全过 → 副本真机验证 → commit+tag+push+远端校验 → 第二次提交记录 → `package.ps1` → 告诉用户怎么在线升级。

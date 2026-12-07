@@ -1,4 +1,4 @@
-# PDF-XChange 取字连续圈注（ClickCircle 1.8.15）
+# PDF-XChange 取字连续圈注（ClickCircle 1.8.16）
 
 原生 `.pvp` 入口 + C# 工具，在便携版 PDF-XChange Editor 10.8.4 / 11.0.1 x64 中加载运行；使用编辑器标准的 `/Circle` 椭圆标注与自带撤销、保存流程。详细测试记录见 `VALIDATION.md`；新会话接手本项目先读 `AGENTS.md`（项目规则、构建/测试/发布/真机验证流程）。
 
@@ -22,7 +22,8 @@
   - 测量：比例尺（1 mm = X m）、小数位、千位分隔符。
   范围可选“只套用到测量标注（周长/面积/线）”或“所有新标注”。绘制方式不变——继续用编辑器自带的周长/面积/矩形/椭圆等工具画，插件在标注创建后自动套用样式，因此多点测量的原生交互完全保留。实现上监听文档的 `e.annots.inserted` 事件，对新增标注写入数据后立即生效，不依赖固定工具、也不需要改动绘制流程。样式默认关闭，关闭时行为与之前版本完全一致。
 - **设置页排版（1.8.15）**：按字体实际尺寸对齐设置标签与按钮。窗口较窄时，宽、高与各自的毫米单位自动分行。设置内容可垂直滚动，返回入口保持可见。
-- **版本号**：面板标题显示当前版本（例如“取字连续圈注 v1.8.15”），启动日志同时写入 `Version 1.8.15`。
+- **分割视图取字（1.8.16）**：编辑器开启「视图 → 分割」后，同一文档的左右两个窗格都能正常取字、框选和连续圈注。根因有两个：① 页面工具是文档级的，手势进行中另一个窗格会派 UIX `e_Notify`(0x1952) 等事件，1.8.15 及以前会把这些事件当成视图变化，在按下 8~30ms 内把手势静默取消；② 分割视图里页面视图在左键按下后会立刻丢一次鼠标捕获（`WM_CAPTURECHANGED` / `e_MouseCaptureLost`），旧逻辑也当成中断。1.8.16 改为手势进行中忽略其它窗格的事件、捕获丢失后继续等鼠标抬起，抬起正常完成取字/放圈；只有同一窗格真的滚动/缩放/切页，或约 800ms 内没有鼠标抬起，才放弃手势。日志关键字 `Gesture ignored other-view event`、`Gesture capture lost after mouse-down, waiting mouse-up`。
+- **版本号**：面板标题显示当前版本（例如“取字连续圈注 v1.8.16”），启动日志同时写入 `Version 1.8.16`。
 - **面板布局**：主页只保留主题、四个操作按钮、状态条和主题历史；分隔符、圈注尺寸、快捷键和“检查更新”收进设置页（状态条右侧“设置”进入，左上角“返回主页面”退出）。状态条用圆点颜色区分暂停/取字/标注，快捷键、当前尺寸与分隔符在主页一眼可见。
 - **在线更新**：设置页的“检查更新”读取 GitHub 仓库 `main/version.txt`，读取失败时回退到 tags API。确认更新后，插件在下载前及下载完成后检查未保存文档。独立脚本等待编辑器正常退出，最多等 30 秒。编辑器仍开着时取消本次更新，正常退出后则备份并替换文件。替换失败时恢复备份。检查结果显示在设置页底部。
 - **面板可缩放**：拖窗口边缘即可改变大小，主题历史表格跟着长高变宽，放大后一次能看到更多主题；最小尺寸保证各行控件都露出来（客户区不小于 440 × 380；关掉主题历史后为 440 × 230）。大小在松手时记入 `settings.xml`，重开面板按上次大小恢复。
@@ -113,6 +114,7 @@ uninstall.cmd "D:\...\PDF Editor"  # 同上，显式指定编辑器目录
 | `ModeCursor.cs` | 各状态的鼠标光标常量：取字用文本光标，框选与放椭圆用十字光标 |
 | `RightClickRouting.cs` | 右键路由：取字完成取字、圈注完成标注、区域识别与暂停不拦截右键；`ContextMenuGuard` 负责吞掉右键菜单并把“交回工具”延迟到菜单消息之后 |
 | `LeftReleaseRouting.cs` | 左键松开手势：取字拖动是框选；其余状态（含圈注时按下左键后拖动过）一律按一次点击处理 |
+| `GestureCapturePolicy.cs` | 分割视图里左键按下后立即丢捕获时继续等鼠标抬起的策略（超过 800ms 才放弃手势） |
 | `AnnotationLabel.cs` | 把标注 Contents 还原成屏幕上可见的标签文字（测量标注的反斜杠分行、反序与末尾测量值） |
 | `HotkeyBinding.cs` | 快捷键解析、显示、持久化 |
 | `HotkeyScope.cs` | 触发范围判定（前台、模态、原生输入框、页面焦点） |
@@ -123,8 +125,8 @@ uninstall.cmd "D:\...\PDF Editor"  # 同上，显式指定编辑器目录
 ## 打包
 
 ```powershell
-.\package.ps1                     # 默认 1.8.15
-.\package.ps1 -Version 1.8.15      # 指定版本
+.\package.ps1                     # 默认 1.8.16
+.\package.ps1 -Version 1.8.16      # 指定版本
 ```
 
 按白名单打包三个发行文件、源码、脚本、说明、测试与样例，产出 `release\ClickCircle-<版本>-x64.zip`；同名包已存在时拒绝覆盖。可加 `-IncludeDrawingDemo` 把照明图演示 PDF 一起打进去。
@@ -141,7 +143,7 @@ python .\tests\verify_output.py .\output\ClickCircle_acceptance_result.pdf --exp
 
 SHX 回归样例为 `tests\ClickCircle_shx_selection.pdf`：4 种旋转，包含只有矢量轮廓的 SHX 编号、重复编号、带空格与斜杠的文字、原生文字、同位置双重表示与应忽略的普通批注。`create_shx_fixture.py` 需要 `fonttools`、`reportlab`、`pypdf` 与 Windows Arial 字体，均为测试依赖，插件不依赖 Python 或外部识别服务。
 
-`build.ps1 -RunTests` 运行 15 个测试程序，共 1081 项（OCR 157、SeparatorPanel 143、PanelSize 105、Update 36 等）。可添加 `-SkipClipboardWrite` 跳过会覆盖系统剪贴板的 1 项断言。独立编辑器副本的 SDK 验收命令如下。
+`build.ps1 -RunTests` 运行 15 个测试程序，共 1096 项（LeftRelease 26、OCR 157、SeparatorPanel 143、PanelSize 104、Update 36 等）。可添加 `-SkipClipboardWrite` 跳过会覆盖系统剪贴板的 1 项断言。独立编辑器副本的 SDK 验收命令如下。
 
 ```powershell
 .\tests\run-shx-host-tests.ps1 -EditorDirectory 'C:\测试副本\PDF Editor' -DrawingPath 'C:\图纸.pdf'
@@ -166,6 +168,11 @@ OCR 的纯图片样例为 `tests\ClickCircle_ocr_selection.pdf`，四页分别�
 - `Picking finished count=<N> subject=<主题>`：右键完成取字，进入连续圈注。
 - `Stamping finished subject=<主题>`：右键完成本次标注，稍后（约 0.3 秒）把工具交回编辑器。
 - `Circle doc=<ID> page=<n> ... subject=<主题> ... session=<N>`：放好一个椭圆，`N` 为本次进入连续圈注模式后放的第几个。
+- `Tool activated doc=<ID> flags=<n>` / `Tool deactivated doc=<ID> flags=<n>`：页面工具被激活/停用（`flags` 含编辑器给的标志位）。
+- `Gesture ignored other-view event code=0x<...>`：分割视图下另一个窗格的焦点/滚动/布局事件在按下期间被忽略（1.8.16 起不再取消本窗格手势）。
+- `Gesture capture lost after mouse-down, waiting mouse-up`：按下后编辑器收走了鼠标捕获（分割视图常见），继续等鼠标抬起完成取字/圈注。
+- `Gesture cancel: no mouse-up after capture lost`：捕获丢失后约 800ms 仍没有鼠标抬起，放弃本次手势（真正的中断）。
+- `Gesture scroll changed while pressed, cancel` / `Gesture view state changed, cancel` / `Gesture start check failed pressed=<True|False>`：手势期间视图真的滚动/缩放/切页或状态异常，取消本次手势。
 - `OcrReview doc=<ID> page=<n> region=... rotation=...`：仅打开区域识别校对，尚未改主题或画圈。
 - `OcrPicked count=<N> variant=<0|1> subject=<主题>`：已明确确认校对结果并进入连续圈注；`variant` 0 = 原图、1 = 细线清理图。
 - `OcrDirect doc=<ID> page=<n> region=... rotation=...`：设置里关掉校对窗，区域识别在后台直接跑，不弹窗。

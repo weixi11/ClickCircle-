@@ -13,7 +13,9 @@ namespace ClickCircle
         private bool pressed;
         private bool dragged;
         private bool pickingGesture;
-        private bool captureOwned;
+        private DateTime captureLostAtUtc = DateTime.MinValue;
+        private DateTime lastGestureEventUtc = DateTime.MinValue;
+        private bool otherViewEventLogged;
         private bool drawRegistered;
         private bool drawingFailed;
         private tagPOINT pressPoint;
@@ -57,12 +59,14 @@ namespace ClickCircle
 
         public void OnActivated(IPXV_Document document, uint flags)
         {
+            owner.Log("Tool activated doc=" + (document == null ? 0 : document.ID) + " flags=" + flags);
             CancelGesture();
             owner.OnToolActivated(document);
         }
 
         public void OnDeactivated(IPXV_Document document, uint flags)
         {
+            owner.Log("Tool deactivated doc=" + (document == null ? 0 : document.ID) + " flags=" + flags);
             CancelGesture();
             owner.OnToolDeactivated(document);
         }
@@ -109,15 +113,64 @@ namespace ClickCircle
                         return;
                     }
                 }
-                if (e.Code == (int)UIX_EventCodes.e_MouseCaptureLost || e.Code == 0x0215 ||
-                    e.Code == (int)UIX_EventCodes.e_ScrollChanged)
+                // 页面工具是文档级的：分割视图下另一个窗格的焦点/滚动/布局事件也会送进来。
+                // 手势进行中只处理手势所在窗格的事件，其它窗格的事件一律忽略，否则一次
+                // 失焦/滚动就把正在进行的取字/圈注手势取消掉（1.8.15 分割视图取字失效的根因）。
+                if (GestureCapturePolicy.ShouldIgnoreEvent(pressed, SameComObject(view, gestureView)))
                 {
+                    if (!otherViewEventLogged)
+                    {
+                        otherViewEventLogged = true;
+                        owner.Log("Gesture ignored other-view event code=0x" + e.Code.ToString("X4"));
+                    }
+                    return;
+                }
+                // 超时兜底只按鼠标事件计时：其它 UI 通知（如 0x1952）在按下期间会持续到达，
+                // 不能拿它们刷新计时，否则真正的“UP 丢失”永远不会超时。
+                if (pressed && GestureCapturePolicy.IsMouseActivityCode(e.Code))
+                    lastGestureEventUtc = DateTime.UtcNow;
+                if (e.Code == (int)UIX_EventCodes.e_MouseCaptureLost || e.Code == 0x0215)
+                {
+                    // 分割视图（同一文档两个页面窗格）下，左键按下取得捕获后编辑器会立刻
+                    // 发一次捕获丢失（WM_CAPTURECHANGED / e_MouseCaptureLost），但鼠标抬起
+                    // 仍会送到同一页面视图。这里先不取消手势，等 UP 正常完成；只有 UP 超时
+                    // 不来（由 CheckGestureView 兜底）才放弃，否则分割视图取字/圈注全失效。
+                    if (pressed)
+                    {
+                        if (captureLostAtUtc == DateTime.MinValue)
+                        {
+                            captureLostAtUtc = DateTime.UtcNow;
+                            owner.Log("Gesture capture lost after mouse-down, waiting mouse-up");
+                        }
+                        return;
+                    }
                     CancelGesture();
+                    return;
+                }
+                if (e.Code == (int)UIX_EventCodes.e_ScrollChanged)
+                {
+                    if (!pressed)
+                    {
+                        CancelGesture();
+                        return;
+                    }
+                    // 分割视图下滚动通知也可能来自别的窗格；只有手势窗格真的滚动了才取消。
+                    tagPOINT scrollNow;
+                    tagSIZE scrollSize;
+                    view.Obj.GetScrollInfo(out scrollNow, out scrollSize);
+                    if (scrollNow.x != gestureScroll.x || scrollNow.y != gestureScroll.y)
+                    {
+                        owner.Log("Gesture scroll changed while pressed, cancel");
+                        CancelGesture();
+                    }
                     return;
                 }
 
                 if (pressed && !MatchesGestureView(view))
+                {
+                    owner.Log("Gesture view state changed, cancel");
                     CancelGesture();
+                }
 
                 if (e.Code == 0x0201)
                 {
@@ -175,9 +228,9 @@ namespace ClickCircle
             pickingGesture = owner.IsPicking;
             pressed = true;
             dragged = false;
+            lastGestureEventUtc = DateTime.UtcNow;
 
             view.Obj.CaptureMouse();
-            captureOwned = true;
             if (pickingGesture)
             {
                 uint page = gesturePage;
@@ -189,6 +242,7 @@ namespace ClickCircle
                     });
                 if (!pressed || !MatchesGestureView(view))
                 {
+                    owner.Log("Gesture start check failed pressed=" + pressed);
                     CancelGesture();
                     return;
                 }
@@ -291,6 +345,18 @@ namespace ClickCircle
                 return;
             try
             {
+                // 捕获被编辑器收走后鼠标抬起迟迟不来（真正的中断）：超时兜底取消手势。
+                // 等待 UP 期间不再按 document.ActiveView 校验，避免分割视图切换窗格时误杀。
+                if (captureLostAtUtc != DateTime.MinValue)
+                {
+                    DateTime anchor = GestureCapturePolicy.TimeoutAnchor(captureLostAtUtc, lastGestureEventUtc);
+                    if (GestureCapturePolicy.ShouldAbort(pressed, anchor, DateTime.UtcNow))
+                    {
+                        owner.Log("Gesture cancel: no mouse-up after capture lost");
+                        CancelGesture();
+                    }
+                    return;
+                }
                 IPXV_MainView main = owner.Instance == null ? null : owner.Instance.ActiveMainView;
                 IPXV_Document document = main == null || main.ActiveDocView == null
                     ? null : main.ActiveDocView.Doc;
@@ -334,11 +400,12 @@ namespace ClickCircle
             IPXV_PagesView oldView = gestureView;
             tagRECT oldRect = selectionDirtyRect;
             bool unregister = drawRegistered;
-            bool release = captureOwned;
             pressed = false;
             dragged = false;
             pickingGesture = false;
-            captureOwned = false;
+            captureLostAtUtc = DateTime.MinValue;
+            lastGestureEventUtc = DateTime.MinValue;
+            otherViewEventLogged = false;
             drawRegistered = false;
             drawingFailed = false;
             gestureView = null;
@@ -363,15 +430,14 @@ namespace ClickCircle
                     catch (Exception fallback) { owner.Log("Gesture unregister fallback " + fallback.Message); }
                 }
             }
-            if (release)
+            // 捕获丢失后 captureOwned 会被清掉，但视图可能仍持有捕获：统一按 HasMouseCapture
+            // 兜底释放，避免分割视图里漏放捕获。没拿到过捕获时这里只是空操作。
+            try
             {
-                try
-                {
-                    if (oldView.Obj.HasMouseCapture)
-                        oldView.Obj.ReleaseMouse();
-                }
-                catch (Exception exception) { owner.Log("Gesture release " + exception.Message); }
+                if (oldView.Obj.HasMouseCapture)
+                    oldView.Obj.ReleaseMouse();
             }
+            catch (Exception exception) { owner.Log("Gesture release " + exception.Message); }
             RedrawSelection(oldView, oldRect);
         }
 

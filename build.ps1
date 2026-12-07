@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string] $EditorDirectory = (Join-Path (Split-Path $PSScriptRoot -Parent) 'App\PDF-XChange\PDF Editor'),
     [string] $OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
@@ -44,6 +44,7 @@ $pluginPath = Join-Path $stagePath 'ClickCircle.Core.dll'
     (Join-Path $PSScriptRoot 'src\ModeCursor.cs') `
     (Join-Path $PSScriptRoot 'src\RightClickRouting.cs') `
     (Join-Path $PSScriptRoot 'src\LeftReleaseRouting.cs') `
+    (Join-Path $PSScriptRoot 'src\GestureCapturePolicy.cs') `
     (Join-Path $PSScriptRoot 'src\AnnotationLabel.cs') `
     (Join-Path $PSScriptRoot 'src\CircleTool.cs') `
     (Join-Path $PSScriptRoot 'src\TextRegionPicker.cs') `

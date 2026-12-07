@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string] $Version = '1.8.15',
+    [string] $Version = '1.8.16',
     [string] $OutputDirectory = (Join-Path $PSScriptRoot 'release'),
     [switch] $IncludeDrawingDemo
 )
@@ -36,6 +36,7 @@ $requiredFiles = @(
     'src\ModeCursor.cs',
     'src\RightClickRouting.cs',
     'src\LeftReleaseRouting.cs',
+    'src\GestureCapturePolicy.cs',
     'src\AnnotationLabel.cs',
     'src\UpdateService.cs',
     'src\HotkeyBinding.cs',
